@@ -1,0 +1,37 @@
+#!/bin/sh
+# Refuses a commit that contains a secret, BEFORE it can reach GitHub.
+#
+# Why local: GitHub push protection and secret scanning do not recognise
+# Supabase `sb_secret_` keys (verified 2026-12-11), and CI gitleaks only runs
+# after the key is already public. Same rules as CI: .gitleaks.toml.
+#
+# Installed by `pnpm install` (scripts/install-git-hooks.ts).
+# Fails CLOSED: no scanner available means no commit.
+set -u
+
+GITLEAKS_IMAGE='ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f'
+SCAN='git --pre-commit --staged --redact --no-banner --config .gitleaks.toml'
+
+if command -v gitleaks >/dev/null 2>&1; then
+  # shellcheck disable=SC2086
+  exec gitleaks $SCAN
+fi
+
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  root=$(git rev-parse --show-toplevel)
+  # Git Bash on Windows: hand Docker a Windows path and stop MSYS from
+  # rewriting the container paths.
+  if command -v cygpath >/dev/null 2>&1; then root=$(cygpath -w "$root"); fi
+  # shellcheck disable=SC2086
+  MSYS_NO_PATHCONV=1 exec docker run --rm \
+    -v "$root:/repo" -w /repo \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+    "$GITLEAKS_IMAGE" $SCAN
+fi
+
+cat >&2 <<'EOF'
+pre-commit: no secret scanner available, commit refused.
+Install gitleaks (winget install gitleaks / brew install gitleaks)
+or start Docker Desktop, then commit again.
+EOF
+exit 1
