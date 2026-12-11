@@ -8,6 +8,11 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint 8.x supports TypeScript <6.1. Remove this once it
+      # supports TS 7, then upgrade both together.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
   # Keeps the SHA-pinned actions current (bumps SHA + version comment together).
   - package-ecosystem: github-actions
     directory: /

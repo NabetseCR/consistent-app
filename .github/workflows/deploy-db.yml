@@ -2,24 +2,27 @@ name: Deploy database migrations
 
 # dev: on pull requests from THIS repo (so preview deploys match the schema).
 # prod: on push to main, gated by the "prod" GitHub Environment (manual approval).
+# manual: "Run workflow" button (re-run after a failure, or after changing this file).
 # Fork PRs never get secrets: GitHub withholds them, and the `if` below skips the job.
 on:
   pull_request:
-    paths: ['supabase/migrations/**']
+    paths: ['supabase/migrations/**', '.github/workflows/deploy-db.yml']
   push:
     branches: [main]
-    paths: ['supabase/migrations/**']
+    paths: ['supabase/migrations/**', '.github/workflows/deploy-db.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# One deploy at a time across ALL triggers; never cancel a migration halfway.
 concurrency:
-  group: deploy-db-${{ github.event_name }}
-  cancel-in-progress: false # never cancel a migration halfway
+  group: deploy-db
+  cancel-in-progress: false
 
 jobs:
   dev:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     environment: dev
     timeout-minutes: 10
@@ -39,7 +42,9 @@ jobs:
       - run: pnpm exec supabase db push --remote
 
   prod:
-    if: github.event_name == 'push'
+    # Never from a PR. A manual run from any branch other than main is also
+    # refused by the prod environment's "main only" deployment branch rule.
+    if: github.event_name != 'pull_request'
     needs: dev
     runs-on: ubuntu-latest
     environment: prod # configure "Required reviewers" on this environment in GitHub
