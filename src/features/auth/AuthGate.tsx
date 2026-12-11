@@ -1,0 +1,62 @@
+import { useCallback, type ReactNode } from 'react'
+import type { AuthService } from './auth-service'
+import { ChallengeTotpScreen } from './components/ChallengeTotpScreen'
+import { EnrollTotpScreen } from './components/EnrollTotpScreen'
+import { SignInScreen } from './components/SignInScreen'
+import { useAuthStep } from './use-auth-step'
+
+type Props = { authService: AuthService; children: ReactNode }
+
+/**
+ * Container: decides which auth screen to show. Presentational screens live in
+ * ./components and receive only callbacks.
+ *
+ * This is the UX gate. The security gate is the database: every table has a
+ * RESTRICTIVE policy requiring an aal2 JWT, so bypassing this component in
+ * DevTools gets an attacker zero rows.
+ */
+export function AuthGate({ authService, children }: Props) {
+  const { state, refresh } = useAuthStep(authService)
+  // Stable identity: EnrollTotpScreen starts a new enrollment whenever this changes.
+  const startEnrollment = useCallback(() => authService.startTotpEnrollment(), [authService])
+
+  if (state.status === 'loading') return <p aria-busy="true">Loading…</p>
+  if (state.status === 'error') {
+    return (
+      <div role="alert">
+        <p>Could not check your session.</p>
+        <button type="button" onClick={() => void refresh()}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+
+  switch (state.step) {
+    case 'signed-out':
+      return <SignInScreen onSignIn={() => authService.signInWithGoogle()} />
+    case 'enroll':
+      return (
+        <EnrollTotpScreen
+          startEnrollment={startEnrollment}
+          onVerify={async (factorId, code) => {
+            await authService.verifyTotp(factorId, code)
+            await refresh()
+          }}
+        />
+      )
+    case 'challenge':
+      return (
+        <ChallengeTotpScreen
+          onVerify={async (code) => {
+            const factorId = await authService.getVerifiedTotpFactorId()
+            if (!factorId) throw new Error('No verified authenticator found')
+            await authService.verifyTotp(factorId, code)
+            await refresh()
+          }}
+        />
+      )
+    case 'ready':
+      return <>{children}</>
+  }
+}

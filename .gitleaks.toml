@@ -1,0 +1,15 @@
+title = "ConsistentApp gitleaks config"
+
+[extend]
+useDefault = true
+
+# Supabase new-style secret keys must never be committed.
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase secret API key"
+regex = '''sb_secret_[A-Za-z0-9_-]{10,}'''
+tags = ["supabase", "secret"]
+
+[allowlist]
+description = "Fake values that exist only to test the bundle scanner"
+paths = ['''scripts/check-bundle-secrets\.test\.ts''']
