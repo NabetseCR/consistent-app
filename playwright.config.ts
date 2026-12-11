@@ -20,7 +20,8 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         env: {
           VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
-          VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_e2e_placeholder',
+          // Deliberately not key-shaped, so secret scanners have nothing to flag.
+          VITE_SUPABASE_PUBLISHABLE_KEY: 'e2e-placeholder-not-a-key',
         },
       },
 })

@@ -1,0 +1,7 @@
+# Reviewed false positives. Each line is one exact finding (commit:file:rule:line),
+# never a whole file or rule. Add a reason above every entry.
+
+# 2026-12-11: placeholder publishable key "sb_publishable_e2e_placeholder" for the
+# e2e dev server. Not a credential (publishable keys are public by design, and
+# this one never existed). Replaced with a non-key-shaped value in the next commit.
+0c8ca9f20548d48b9521edb5a17c89a91a04810b:playwright.config.ts:generic-api-key:23

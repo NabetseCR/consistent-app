@@ -35,7 +35,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
-      - run: pnpm exec supabase db push
+      # CLI 3: `db push` targets the LOCAL stack unless --remote is given.
+      - run: pnpm exec supabase db push --remote
 
   prod:
     if: github.event_name == 'push'
@@ -56,4 +57,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
       # Never --include-seed: seed.sql holds local test users only.
-      - run: pnpm exec supabase db push
+      - run: pnpm exec supabase db push --remote
