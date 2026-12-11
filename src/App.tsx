@@ -8,9 +8,9 @@ import { supabase } from './lib/supabase'
 
 type Props = { authService: AuthService }
 
-export function App({ authService }: Props) {
+export function App({ authService, redirectError = null }: Props & { redirectError?: string | null }) {
   return (
-    <AuthGate authService={authService}>
+    <AuthGate authService={authService} redirectError={redirectError}>
       <AppShell authService={authService} />
     </AuthGate>
   )

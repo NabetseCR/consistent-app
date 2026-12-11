@@ -57,6 +57,31 @@ describe('AuthGate', () => {
     expect(screen.queryByText('secret app content')).not.toBeInTheDocument()
   })
 
+  it('explains a rejected sign-in from the redirect on the sign-in screen', async () => {
+    const { service } = fakeAuthService(SIGNED_OUT)
+    render(
+      <AuthGate authService={service} redirectError="This Google account isn't allowed.">
+        <p>secret app content</p>
+      </AuthGate>,
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("This Google account isn't allowed.")
+    expect(screen.getByRole('button', { name: /sign in with google/i })).toBeInTheDocument()
+  })
+
+  it('clears the redirect error once the user tries again', async () => {
+    const { service } = fakeAuthService(SIGNED_OUT)
+    render(
+      <AuthGate authService={service} redirectError="Sign-in was cancelled.">
+        <p>secret app content</p>
+      </AuthGate>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: /sign in with google/i }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('forces TOTP enrollment and only opens the app after the session reaches aal2', async () => {
     const { service, setAssurance } = fakeAuthService(NEEDS_ENROLL)
     renderGate(service)
