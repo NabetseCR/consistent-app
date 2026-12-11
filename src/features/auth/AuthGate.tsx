@@ -5,7 +5,12 @@ import { EnrollTotpScreen } from './components/EnrollTotpScreen'
 import { SignInScreen } from './components/SignInScreen'
 import { useAuthStep } from './use-auth-step'
 
-type Props = { authService: AuthService; children: ReactNode }
+type Props = {
+  authService: AuthService
+  children: ReactNode
+  /** Fixed message from readRedirectError(), read once at startup. */
+  redirectError?: string | null
+}
 
 /**
  * Container: decides which auth screen to show. Presentational screens live in
@@ -15,7 +20,7 @@ type Props = { authService: AuthService; children: ReactNode }
  * RESTRICTIVE policy requiring an aal2 JWT, so bypassing this component in
  * DevTools gets an attacker zero rows.
  */
-export function AuthGate({ authService, children }: Props) {
+export function AuthGate({ authService, children, redirectError = null }: Props) {
   const { state, refresh } = useAuthStep(authService)
   // Stable identity: EnrollTotpScreen starts a new enrollment whenever this changes.
   const startEnrollment = useCallback(() => authService.startTotpEnrollment(), [authService])
@@ -34,7 +39,12 @@ export function AuthGate({ authService, children }: Props) {
 
   switch (state.step) {
     case 'signed-out':
-      return <SignInScreen onSignIn={() => authService.signInWithGoogle()} />
+      return (
+        <SignInScreen
+          onSignIn={() => authService.signInWithGoogle()}
+          initialError={redirectError}
+        />
+      )
     case 'enroll':
       return (
         <EnrollTotpScreen
