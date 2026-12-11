@@ -20,6 +20,12 @@ Only `VITE_*` variables reach the browser. **Never give a secret the `VITE_` pre
 
 Vercel refuses to store `VITE_*` variables as *Secret*, which is correct: they are compiled into the bundle. Store them as plain config.
 
+## Local secret scanning (pre-commit hook)
+
+`pnpm install` points git at `.githooks/`, whose `pre-commit` runs gitleaks with `.gitleaks.toml` on the staged changes and **refuses the commit** if it finds a secret. It uses a native `gitleaks` when installed, otherwise the pinned Docker image, and refuses the commit if neither is available.
+
+Why it exists: on 2026-12-11 a committed fake `sb_secret_` key was **not** blocked by GitHub push protection and raised **no** GitHub secret-scanning alert. CI gitleaks caught it, but only after it was public. A real key would have needed rotating.
+
 Local `.env.local`, with values from `pnpm exec supabase status`:
 
 ```
