@@ -1,8 +1,10 @@
 name: Deploy database migrations
 
-# dev: on pull requests from THIS repo (so preview deploys match the schema).
-# prod: on push to main, gated by the "prod" GitHub Environment (manual approval).
-# manual: "Run workflow" button (re-run after a failure, or after changing this file).
+# pull request (from THIS repo): DRY RUN against dev only. Nothing is written:
+#   unreviewed migrations must never reach a hosted database. CI (ci.yml)
+#   already runs every migration against a throwaway local database.
+# push to main: apply to dev, then prod after approval ("prod" GitHub Environment).
+# manual: "Run workflow" button (re-run after a failure). Applies only from main.
 # Fork PRs never get secrets: GitHub withholds them, and the `if` below skips the job.
 on:
   pull_request:
@@ -15,10 +17,12 @@ on:
 permissions:
   contents: read
 
-# One deploy at a time across ALL triggers; never cancel a migration halfway.
+# Real deploys: one at a time, never cancelled halfway. PR dry runs get their
+# own per-branch group, so they can never queue behind or replace a pending
+# main deploy that is waiting for prod approval.
 concurrency:
-  group: deploy-db
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('deploy-db-dry-run-{0}', github.ref) || 'deploy-db' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   dev:
@@ -45,13 +49,16 @@ jobs:
       #   --skip-vault  never copy vault secrets from local config to a hosted project
       - name: Pending migrations (dry run)
         run: pnpm exec supabase db push --remote --skip-vault --dry-run
+      # Only reviewed code on main is ever applied (PRs and manual runs from
+      # other branches stop at the dry run above).
       - name: Apply migrations
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: pnpm exec supabase db push --remote --skip-vault --yes
 
   prod:
-    # Never from a PR. A manual run from any branch other than main is also
-    # refused by the prod environment's "main only" deployment branch rule.
-    if: github.event_name != 'pull_request'
+    # Only from main, never from a PR. The prod environment's "main only"
+    # deployment branch rule enforces the same thing a second time.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: dev
     runs-on: ubuntu-latest
     environment: prod # configure "Required reviewers" on this environment in GitHub
