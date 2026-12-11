@@ -38,8 +38,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
-      # CLI 3: `db push` targets the LOCAL stack unless --remote is given.
-      - run: pnpm exec supabase db push --remote
+      # CLI 3 notes:
+      #   --remote      db push targets the LOCAL stack without it
+      #   --yes         CI can't answer the confirmation prompt (the human gate is
+      #                 the merge to main for dev, and environment approval for prod)
+      #   --skip-vault  never copy vault secrets from local config to a hosted project
+      - name: Pending migrations (dry run)
+        run: pnpm exec supabase db push --remote --skip-vault --dry-run
+      - name: Apply migrations
+        run: pnpm exec supabase db push --remote --skip-vault --yes
 
   prod:
     # Never from a PR. A manual run from any branch other than main is also
@@ -62,4 +69,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
       # Never --include-seed: seed.sql holds local test users only.
-      - run: pnpm exec supabase db push --remote
+      # Flags explained in the dev job.
+      - name: Pending migrations (dry run)
+        run: pnpm exec supabase db push --remote --skip-vault --dry-run
+      - name: Apply migrations
+        run: pnpm exec supabase db push --remote --skip-vault --yes
