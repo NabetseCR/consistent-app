@@ -16,9 +16,10 @@ export function AppLayout({ authService }: { authService: AuthService }) {
   return (
     <div className="min-h-dvh">
       <header className="border-b">
-        <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-3">
+        {/* Phones: brand + sign out on row 1, nav on row 2. sm+: one row. */}
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <span className="font-semibold">ConsistentApp</span>
-          <nav aria-label="Main" className="flex gap-1">
+          <nav aria-label="Main" className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
             {navItems.map(({ to, label, end }) => (
               <NavLink
                 key={to}
@@ -36,9 +37,10 @@ export function AppLayout({ authService }: { authService: AuthService }) {
             variant="ghost"
             size="sm"
             className="ml-auto"
+            title="Sign out on every device"
             onClick={() => void signOutEverywhere(authService, queryClient)}
           >
-            Sign out everywhere
+            Sign out
           </Button>
         </div>
       </header>
