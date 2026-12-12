@@ -1,4 +1,6 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { buildCsp } from './config/csp'
@@ -28,12 +30,14 @@ export default defineConfig(({ mode }) => {
   return {
     // Only VITE_* variables reach the bundle. Never prefix a secret with VITE_.
     envPrefix: 'VITE_',
+    resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     build: {
       // No source maps in production: they'd publish the full source.
       sourcemap: false,
     },
     plugins: [
       react(),
+      tailwindcss(),
       cspMetaPlugin(supabaseUrl),
       VitePWA({
         registerType: 'prompt',
