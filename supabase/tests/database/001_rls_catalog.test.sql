@@ -29,36 +29,40 @@ select is_empty($$
     )
 $$, 'every public table has the RESTRICTIVE aal2 (MFA) policy for all commands');
 
+-- Access pattern: every table is EITHER owner-secured (secure_owned_table:
+-- can_access(owner_id) + NOT NULL owner_id) OR book-secured
+-- (secure_book_table: can_access_book(book_id) + NOT NULL book_id).
+-- Exactly ONE permissive policy per table, and it must be one of the two.
+-- A single extra permissive policy like USING (true) would be OR-ed in and
+-- silently open the table.
 select is_empty($$
   select t.tablename from pg_tables t
   where t.schemaname = 'public'
-    and not exists (
-      select 1 from pg_policies p
-      where p.schemaname = t.schemaname and p.tablename = t.tablename
-        and p.permissive = 'PERMISSIVE' and p.cmd = 'ALL'
-        and p.qual = 'private.can_access(owner_id)'
-        and p.with_check = 'private.can_access(owner_id)'
-    )
-$$, 'every public table has the owner policy built on private.can_access(owner_id)');
+    and (select count(*) from pg_policies p
+         where p.schemaname = t.schemaname and p.tablename = t.tablename
+           and p.permissive = 'PERMISSIVE') <> 1
+$$, 'every public table has exactly one permissive (access) policy');
 
--- A single extra permissive policy like USING (true) would be OR-ed in and
--- silently open the table. Only the can_access policy may be permissive.
 select is_empty($$
   select tablename || '.' || policyname from pg_policies
   where schemaname = 'public' and permissive = 'PERMISSIVE'
-    and (qual is distinct from 'private.can_access(owner_id)'
-         or with_check is distinct from 'private.can_access(owner_id)')
-$$, 'no other permissive policy can widen access');
+    and not (cmd = 'ALL' and (
+          (qual = 'private.can_access(owner_id)' and with_check = 'private.can_access(owner_id)')
+       or (qual = 'private.can_access_book(book_id)' and with_check = 'private.can_access_book(book_id)')))
+$$, 'the access policy is can_access(owner_id) or can_access_book(book_id), nothing else');
 
 select is_empty($$
-  select t.tablename from pg_tables t
-  where t.schemaname = 'public'
+  select p.tablename from pg_policies p
+  where p.schemaname = 'public' and p.permissive = 'PERMISSIVE'
     and not exists (
       select 1 from information_schema.columns c
-      where c.table_schema = 'public' and c.table_name = t.tablename
-        and c.column_name = 'owner_id' and c.data_type = 'uuid' and c.is_nullable = 'NO'
+      where c.table_schema = 'public' and c.table_name = p.tablename
+        and c.data_type = 'uuid' and c.is_nullable = 'NO'
+        and c.column_name = case p.qual
+              when 'private.can_access(owner_id)' then 'owner_id'
+              when 'private.can_access_book(book_id)' then 'book_id' end
     )
-$$, 'every public table has a NOT NULL uuid owner_id');
+$$, 'the column the access policy checks (owner_id or book_id) is a NOT NULL uuid');
 
 select is_empty($$
   select table_name || ':' || privilege_type from information_schema.role_table_grants
