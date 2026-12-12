@@ -41,7 +41,7 @@ In **both** projects:
 
 - [x] *Authentication → Sign In / Providers*: **Google** on, using that environment's own Google client. Phone and anonymous sign-ins off. **Allow new users to sign up** stays on: the allowlist trigger is the gate.
 - [x] *Authentication → Multi-Factor*: TOTP enroll and verify **on**.
-- [ ] *Authentication → Sign In / Providers*: **Email off in both** dev and prod. Hosted projects are Google-only; E2E tests use a password test user that exists only in the local stack (decision F3, step 2).
+- [x] *Authentication → Sign In / Providers*: **Email off in both** dev and prod. Hosted projects are Google-only; E2E tests use a password test user that exists only in the local stack (decision F3, step 2).
 - [x] *Authentication → Sessions / JWT*: access token expiry **900 s**, refresh token rotation **on**, reuse interval **10 s**.
 - [x] *Authentication → URL Configuration*:
   - **prod**: Site URL and the only redirect URL are `https://consistent-app.vercel.app`.
