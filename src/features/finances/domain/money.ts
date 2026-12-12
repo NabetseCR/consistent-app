@@ -1,0 +1,112 @@
+/**
+ * The ONLY place client-side money arithmetic happens.
+ *
+ * Amounts are decimal strings ("1234.56") exactly as Postgres numeric(14,2)
+ * returns them. Nothing here turns an amount into a JS number: floats can't
+ * hold 0.1, so math is done in integer minor units with BigInt.
+ */
+
+export type ParseError = 'empty' | 'invalid' | 'negative' | 'too_many_decimals' | 'too_large'
+export type ParseResult = { ok: true; value: string } | { ok: false; error: ParseError }
+
+const MAX_INTEGER_DIGITS = 12
+const DECIMAL = /^-?\d+$|^-?\d+\.\d+$/
+const AMOUNT = /^-?\d+$|^-?\d+\.\d{1,2}$/
+
+function separators(locale: string): { group: string; decimal: string } {
+  const parts = new Intl.NumberFormat(locale).formatToParts(12345.6)
+  const group = parts.find((p) => p.type === 'group')?.value ?? ','
+  const decimal = parts.find((p) => p.type === 'decimal')?.value ?? '.'
+  return { group, decimal }
+}
+
+/** Space-like group separators (NBSP, narrow NBSP) are typed as plain spaces. */
+const isSpace = (s: string) => /^\s$/.test(s)
+
+/**
+ * Parses what the user typed, in their locale, into a non-negative amount
+ * with exactly two decimals. Group separators must sit in valid positions,
+ * so "1,5" in en-US is rejected rather than read as 15.
+ */
+export function parseAmount(input: string, locale: string): ParseResult {
+  const { group, decimal } = separators(locale)
+  let text = input.trim()
+  if (text === '') return { ok: false, error: 'empty' }
+  if (text.startsWith('-')) return { ok: false, error: 'negative' }
+
+  if (isSpace(group)) text = text.replace(/\s/g, ' ')
+  const groupChar = isSpace(group) ? ' ' : group
+
+  const pieces = text.split(decimal)
+  if (pieces.length > 2) return { ok: false, error: 'invalid' }
+  const [rawInt = '', frac = ''] = pieces
+
+  let int: string
+  if (/^\d*$/.test(rawInt)) {
+    int = rawInt
+  } else {
+    const groups = rawInt.split(groupChar)
+    const [head = '', ...tail] = groups
+    if (!/^\d{1,3}$/.test(head) || tail.length === 0 || !tail.every((g) => /^\d{3}$/.test(g))) {
+      return { ok: false, error: 'invalid' }
+    }
+    int = groups.join('')
+  }
+
+  if (!/^\d*$/.test(frac) || (int === '' && frac === '')) return { ok: false, error: 'invalid' }
+  if (pieces.length === 2 && frac === '') return { ok: false, error: 'invalid' }
+  if (frac.length > 2) return { ok: false, error: 'too_many_decimals' }
+
+  int = int.replace(/^0+(?=\d)/, '') || '0'
+  if (int.length > MAX_INTEGER_DIGITS) return { ok: false, error: 'too_large' }
+
+  return { ok: true, value: `${int}.${frac.padEnd(2, '0')}` }
+}
+
+/** Formats a decimal-string amount. Intl formats the string exactly; no float. */
+export function formatMoney(amount: string, currency: string, locale: string): string {
+  if (!DECIMAL.test(amount)) throw new RangeError(`Not a decimal amount: ${JSON.stringify(amount)}`)
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount as Intl.StringNumericLiteral)
+}
+
+/** A decimal string as a scaled integer: "12.5" → { units: 125n, scale: 1 }. */
+function toScaled(value: string): { units: bigint; scale: number } {
+  const [int = '', frac = ''] = value.split('.')
+  return { units: BigInt(int + frac), scale: frac.length }
+}
+
+/**
+ * Converts an amount into the base currency: amount × rate, rounded half away
+ * from zero to 2 decimals. Computed in integer minor units (BigInt), never floats.
+ */
+export function toBase(amount: string, rate: string): string {
+  if (!AMOUNT.test(amount)) throw new RangeError(`Not a 2-decimal amount: ${JSON.stringify(amount)}`)
+  if (!DECIMAL.test(rate) || rate.startsWith('-')) throw new RangeError(`Invalid rate: ${JSON.stringify(rate)}`)
+
+  const a = toScaled(amount)
+  const r = toScaled(rate)
+  if (r.units === 0n) throw new RangeError('Rate must be greater than zero')
+
+  // product has (a.scale + r.scale) decimals; bring it to 2, rounding half away from zero.
+  const product = a.units * r.units
+  const drop = a.scale + r.scale - 2
+  let cents: bigint
+  if (drop <= 0) {
+    cents = product * 10n ** BigInt(-drop)
+  } else {
+    const divisor = 10n ** BigInt(drop)
+    const abs = product < 0n ? -product : product
+    const rounded = (abs + divisor / 2n) / divisor
+    cents = product < 0n ? -rounded : rounded
+  }
+
+  const negative = cents < 0n
+  const digits = (negative ? -cents : cents).toString().padStart(3, '0')
+  const out = `${digits.slice(0, -2)}.${digits.slice(-2)}`
+  return negative && cents !== 0n ? `-${out}` : out
+}
