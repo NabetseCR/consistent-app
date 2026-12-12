@@ -39,8 +39,9 @@ Schema changes reach both projects **only** through `.github/workflows/deploy-db
 
 In **both** projects:
 
-- [x] *Authentication → Sign In / Providers*: **Google** on, using that environment's own Google client. Phone and anonymous sign-ins off. Email off in **prod**; dev keeps it for automated test users only. **Allow new users to sign up** stays on: the allowlist trigger is the gate.
+- [x] *Authentication → Sign In / Providers*: **Google** on, using that environment's own Google client. Phone and anonymous sign-ins off. **Allow new users to sign up** stays on: the allowlist trigger is the gate.
 - [x] *Authentication → Multi-Factor*: TOTP enroll and verify **on**.
+- [ ] *Authentication → Sign In / Providers*: **Email off in both** dev and prod. Hosted projects are Google-only; E2E tests use a password test user that exists only in the local stack (decision F3, step 2).
 - [x] *Authentication → Sessions / JWT*: access token expiry **900 s**, refresh token rotation **on**, reuse interval **10 s**.
 - [x] *Authentication → URL Configuration*:
   - **prod**: Site URL and the only redirect URL are `https://consistent-app.vercel.app`.
@@ -82,7 +83,12 @@ In **both** projects:
 
 ## Open items for later steps
 
-- **E2E sign-in with Google + TOTP** can't be automated against real Google. Proposed approach: E2E runs against the **dev** project with a seeded, allowlisted test user (email/password exists only in dev) plus a TOTP secret stored as a CI secret. Needs the owner's OK in the Finances step.
+- **E2E sign-in** (decided in step 2, F3): Playwright runs in CI against the **local** Supabase stack with a seeded email/password + TOTP test user. No test credentials exist on hosted projects or in GitHub secrets.
 - **Session time-box and inactivity timeout** need the Supabase Pro plan. On Free, the 15-minute access token plus global sign-out is the control.
 - **Backups (SPEC §4)** are not part of step 1 and must not slip past v1.
-- **Scoped Supabase access token**: replace the account-wide token in GitHub with one scoped to the two projects.
+- [x] **Scoped Supabase access tokens** (done 2026-12-12): one token per GitHub environment, each limited to its own project, expiring after 1 year. Permissions, all **Read only**, which is the minimum for `supabase link` plus the IPv4 pooler lookup:
+  - *Project* → Project settings
+  - *Database* → Connection pooling (without it `link` silently skips the pooler and `db push` fails with "IPv6 is not supported")
+  - *Application services* → API keys, API key secrets
+
+  `db push` itself uses `SUPABASE_DB_PASSWORD`, which token permissions don't limit. Possible later hardening: drop `supabase link` and push with a pooler connection string, so GitHub needs no Supabase token at all.
