@@ -4,6 +4,7 @@ import type { BucketShare, BudgetRow } from '../data/budget-repo'
 import type { Bucket, Category } from '../data/catalog-repo'
 import { amountErrors } from '../amount-errors'
 import { compareAmounts, formatMoney, parseAmount, shareOf } from '../domain/money'
+import { Meter } from '../Meter'
 
 type Props = {
   buckets: Bucket[]
@@ -81,20 +82,12 @@ export function BudgetLines({ buckets, categories, rows, shares, base, onSave }:
                   />
                   {!quiet && (
                     <>
-                      <div
-                        role="meter"
-                        aria-label={c.name}
-                        aria-valuemin={0}
-                        aria-valuemax={1}
-                        aria-valuenow={fill}
-                        aria-valuetext={`${spent} of ${formatMoney(row.planned, base, locale)}`}
-                        className="h-2 overflow-hidden rounded-full bg-[var(--viz-track)]"
-                      >
-                        <div
-                          className={`h-full rounded-full ${over ? 'bg-[var(--viz-over)]' : 'bg-[var(--viz-fill)]'}`}
-                          style={{ width: `${fill * 100}%` }}
-                        />
-                      </div>
+                      <Meter
+                        label={c.name}
+                        fill={fill}
+                        over={over}
+                        valueText={`${spent} of ${formatMoney(row.planned, base, locale)}`}
+                      />
                       <span className="text-right text-xs tabular-nums">
                         {over ? (
                           <span className="text-destructive font-medium">
