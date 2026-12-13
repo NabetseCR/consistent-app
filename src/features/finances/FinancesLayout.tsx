@@ -1,5 +1,4 @@
 import { NavLink, Outlet } from 'react-router'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 type Screen = { readonly path: string; readonly label: string }
@@ -23,18 +22,5 @@ export function FinancesLayout({ screens }: { screens: readonly Screen[] }) {
       </nav>
       <Outlet />
     </div>
-  )
-}
-
-export function FinancesPlaceholder({ title }: { title: string }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{title}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="text-muted-foreground text-sm">Coming soon.</CardContent>
-    </Card>
   )
 }

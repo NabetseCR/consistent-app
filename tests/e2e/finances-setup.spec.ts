@@ -3,7 +3,7 @@ import { signInAsOwner } from './sign-in'
 
 test.setTimeout(90_000)
 
-test('owner sets up the catalog, then logs a CRC expense and budgets against it', async ({ page }) => {
+test('owner sets up the catalog, then logs, budgets, pays a debt and funds a goal', async ({ page }) => {
   await signInAsOwner(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Finances' }).click()
   await page.getByRole('navigation', { name: 'Finances' }).getByRole('link', { name: 'Setup' }).click()
@@ -68,4 +68,44 @@ test('owner sets up the catalog, then logs a CRC expense and budgets against it'
   await expect(page.getByRole('list', { name: 'Spending by category' }).getByText('$48.08')).toBeVisible()
   // bucket_vs_target: 100 planned and 48.08 spent of 1,000 income.
   await expect(page.getByRole('group', { name: 'Needs' })).toContainText('Planned 10% · spent 4.8% of income · target 50%')
+
+  // Debts and goals: one expense both counts in the budget and moves the debt or goal (SQL views).
+  const finances = page.getByRole('navigation', { name: 'Finances' })
+  await finances.getByRole('link', { name: 'Debts' }).click()
+  const newDebt = page.getByRole('form', { name: 'New debt' })
+  await newDebt.getByLabel('Debt name').fill('Car loan')
+  await newDebt.getByLabel('Balance').fill('5,000,000')
+  await newDebt.getByLabel('Currency').selectOption('CRC')
+  await newDebt.getByLabel('Since').fill('2026-01-01')
+  await newDebt.getByLabel('Monthly installment (optional)').fill('200,000')
+  await newDebt.getByRole('button', { name: 'Add debt' }).click()
+  await expect(page.getByRole('listitem', { name: 'Car loan' })).toContainText('25 installments left')
+
+  await finances.getByRole('link', { name: 'Goals' }).click()
+  const newGoal = page.getByRole('form', { name: 'New goal' })
+  await newGoal.getByLabel('Goal name').fill('Trip')
+  await newGoal.getByLabel('Target amount').fill('1000')
+  await newGoal.getByLabel('Target date').fill('2027-06-01')
+  await newGoal.getByRole('button', { name: 'Add goal' }).click()
+  await expect(page.getByRole('listitem', { name: 'Trip' })).toContainText('$0.00 of $1,000.00')
+
+  await finances.getByRole('link', { name: 'Transactions' }).click()
+  await form.getByLabel('Expense').check()
+  await form.getByLabel('Link').selectOption('Pays Car loan')
+  await form.getByLabel('Amount').fill('200,000')
+  await form.getByLabel('Category').selectOption('Car')
+  await form.getByRole('button', { name: 'Log' }).click()
+  await expect(list.getByText('Pays Car loan')).toBeVisible()
+  await form.getByLabel('Link').selectOption('Funds Trip')
+  await form.getByLabel('Amount').fill('250')
+  await form.getByLabel('Category').selectOption('Travel')
+  await form.getByRole('button', { name: 'Log' }).click()
+  await expect(list.getByText('Funds Trip')).toBeVisible()
+
+  await finances.getByRole('link', { name: 'Debts' }).click()
+  await expect(page.getByRole('listitem', { name: 'Car loan' })).toContainText('24 installments left')
+  await finances.getByRole('link', { name: 'Goals' }).click()
+  await expect(page.getByRole('listitem', { name: 'Trip' })).toContainText('$250.00 of $1,000.00')
+  await finances.getByRole('link', { name: 'Budget' }).click()
+  await expect(page.getByRole('group', { name: 'Savings' })).toContainText('spent 25%')
 })
