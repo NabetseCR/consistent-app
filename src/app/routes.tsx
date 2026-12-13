@@ -1,6 +1,8 @@
 import { Navigate, type RouteObject } from 'react-router'
 import type { AuthService } from '@/features/auth/auth-service'
+import { BudgetPage } from '@/features/finances/budget/BudgetPage'
 import { createAccountsRepo } from '@/features/finances/data/accounts-repo'
+import { createBudgetRepo } from '@/features/finances/data/budget-repo'
 import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
 import { createRatesRepo } from '@/features/finances/data/rates-repo'
 import { createTransactionsRepo } from '@/features/finances/data/transactions-repo'
@@ -54,8 +56,12 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                 />
               ),
             },
+            {
+              path: 'budget',
+              element: <BudgetPage repo={createBudgetRepo(supabase)} catalog={createCatalogRepo(supabase)} />,
+            },
             ...financeScreens
-              .filter(({ path }) => path !== 'setup' && path !== 'transactions')
+              .filter(({ path }) => !['setup', 'transactions', 'budget'].includes(path))
               .map(({ path, label }) => ({ path, element: <FinancesPlaceholder title={label} /> })),
           ],
         },

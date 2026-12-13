@@ -3,7 +3,7 @@ import { signInAsOwner } from './sign-in'
 
 test.setTimeout(90_000)
 
-test('owner sets up the catalog, then logs a CRC expense that the month summary totals', async ({ page }) => {
+test('owner sets up the catalog, then logs a CRC expense and budgets against it', async ({ page }) => {
   await signInAsOwner(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Finances' }).click()
   await page.getByRole('navigation', { name: 'Finances' }).getByRole('link', { name: 'Setup' }).click()
@@ -50,4 +50,14 @@ test('owner sets up the catalog, then logs a CRC expense that the month summary 
   await expect(list.getByText('≈ $48.08')).toBeVisible()
   await page.reload()
   await expect(page.getByText('Spent', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText('$48.08')
+
+  // Budget: plan Food, then budget_vs_actual (a SQL view) gives what is left.
+  await page.getByRole('navigation', { name: 'Finances' }).getByRole('link', { name: 'Budget' }).click()
+  await page.getByRole('button', { name: 'Start an empty plan' }).click()
+  await page.getByLabel('Planned for Food').fill('100')
+  await page.getByLabel('Planned for Food').press('Enter')
+  await expect(page.getByText('$51.92 left')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Planned for Food')).toHaveValue('100.00')
+  await expect(page.getByRole('list', { name: 'Spending by category' }).getByText('$48.08')).toBeVisible()
 })
