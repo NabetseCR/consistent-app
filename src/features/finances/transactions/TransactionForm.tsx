@@ -1,0 +1,118 @@
+import { useForm, useWatch } from 'react-hook-form'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import type { Account } from '../data/accounts-repo'
+import type { Category } from '../data/catalog-repo'
+import type { FxRate } from '../data/rates-repo'
+import type { NewTransaction, TxKind } from '../data/transactions-repo'
+import { supportedCurrencies } from '../domain/currencies'
+import { rateFor } from '../domain/ledger'
+import { invertRate, parseAmount, type ParseError } from '../domain/money'
+
+export type FormOptions = { base: string; categories: Category[]; accounts: Account[]; rates: FxRate[] }
+
+const amountErrors: Record<ParseError, string> = {
+  empty: 'Enter an amount.',
+  invalid: 'Enter an amount like 1,234.56.',
+  negative: 'Amounts are positive. Pick Income or Expense instead.',
+  too_many_decimals: 'Use at most 2 decimals.',
+  too_large: 'That amount is too large.',
+}
+const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
+const quoteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+
+type Values = { kind: TxKind; amount: string; currency: string; occurred_on: string; category_id: string; account_id: string; quote: string; note: string }
+
+export function TransactionForm({ options, today, onSubmit }: {
+  options: FormOptions
+  today: string
+  onSubmit: (tx: NewTransaction) => Promise<void>
+}) {
+  const locale = navigator.language
+  const defaults: Values = { kind: 'expense', amount: '', currency: options.base, occurred_on: today, category_id: '', account_id: '', quote: '', note: '' }
+  const form = useForm<Values>({ defaultValues: defaults })
+  const v = useWatch({ control: form.control })
+  const account = options.accounts.find((a) => a.id === v.account_id)
+  const currency = account?.currency ?? v.currency ?? options.base
+  const prefill = rateFor(options.rates, currency, v.occurred_on ?? today, options.base)
+  const categories = options.categories.filter((c) => c.kind === v.kind && !c.archived_at)
+  const { errors, isSubmitting } = form.formState
+  const error = Object.values(errors)[0]?.message
+
+  const submit = form.handleSubmit(async (values) => {
+    const amount = parseAmount(values.amount, locale)
+    if (!amount.ok) return form.setError('amount', { message: amountErrors[amount.error] })
+    if (amount.value === '0.00') return form.setError('amount', { message: 'Enter an amount greater than 0.' })
+    if (!values.category_id) return form.setError('category_id', { message: 'Pick a category.' })
+    let rate = prefill?.rate_to_base
+    if (currency !== options.base && values.quote.trim()) {
+      try {
+        rate = invertRate(values.quote.trim())
+      } catch {
+        return form.setError('quote', { message: 'Enter a rate greater than 0, like 520 or 58.5.' })
+      }
+    }
+    if (!rate) return form.setError('quote', { message: `No ${currency} rate yet. Enter one: 1 ${options.base} = ? ${currency}.` })
+    try {
+      await onSubmit({
+        kind: values.kind, occurred_on: values.occurred_on, amount: amount.value, currency, fx_rate_to_base: rate,
+        category_id: values.category_id, account_id: values.account_id || null, note: values.note.trim() || null,
+      })
+      form.reset({ ...defaults, kind: values.kind, occurred_on: values.occurred_on, account_id: values.account_id, currency: values.currency })
+    } catch (e) {
+      form.setError('root', { message: (e as Error).message })
+    }
+  })
+
+  return (
+    <form aria-label="Log a transaction" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
+      <fieldset className="flex gap-4 text-sm">
+        <legend className="sr-only">Type</legend>
+        {(['expense', 'income'] as const).map((k) => (
+          <label key={k} className="flex items-center gap-1.5">
+            <input type="radio" value={k} {...form.register('kind', { onChange: () => form.setValue('category_id', '') })} />
+            {k === 'expense' ? 'Expense' : 'Income'}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Amount" inputMode="decimal" placeholder="0.00" className="h-8 w-32" {...form.register('amount')} />
+        {account ? (
+          <span className="text-muted-foreground text-sm">{account.currency} from {account.name}</span>
+        ) : (
+          <select aria-label="Currency" className={selectClass} {...form.register('currency')}>
+            {supportedCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
+        <Input aria-label="Date" type="date" className="h-8 w-40" {...form.register('occurred_on')} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Category" className={selectClass} {...form.register('category_id')}>
+          <option value="">Choose…</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <select aria-label="Account" className={selectClass} {...form.register('account_id')}>
+          <option value="">No account</option>
+          {options.accounts.filter((a) => !a.archived_at).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <Input aria-label="Note" placeholder="Note (optional)" maxLength={500} className="h-8 max-w-64" {...form.register('note')} />
+      </div>
+      {currency !== options.base && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>1 {options.base} =</span>
+          <Input aria-label="Rate" inputMode="decimal" className="h-8 w-24" placeholder={prefill ? undefined : '520'} {...form.register('quote')} />
+          <span>{currency}</span>
+          {prefill?.valid_from && (
+            <span className="text-muted-foreground">
+              Uses 1 {options.base} ≈ {quoteFormat.format(invertRate(prefill.rate_to_base) as Intl.StringNumericLiteral)} {currency} from {prefill.valid_from} unless you enter another rate.
+            </span>
+          )}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <Button type="submit" size="sm" disabled={isSubmitting}>Log</Button>
+        {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
+      </div>
+    </form>
+  )
+}

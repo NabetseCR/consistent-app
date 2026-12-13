@@ -3,7 +3,7 @@ import { signInAsOwner } from './sign-in'
 
 test.setTimeout(90_000)
 
-test('owner applies a bucket template and adds a category that persists', async ({ page }) => {
+test('owner sets up the catalog, then logs a CRC expense that the month summary totals', async ({ page }) => {
   await signInAsOwner(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Finances' }).click()
   await page.getByRole('navigation', { name: 'Finances' }).getByRole('link', { name: 'Setup' }).click()
@@ -38,4 +38,16 @@ test('owner applies a bucket template and adds a category that persists', async 
   await rates.getByRole('button', { name: 'Add rate' }).click()
   await page.reload()
   await expect(page.getByRole('region', { name: 'Exchange rates' }).getByText('1 USD ≈ 520.02 CRC')).toBeVisible()
+
+  // Transactions: the rate is prefilled, amount_base is computed by Postgres, the view sums it.
+  await page.getByRole('navigation', { name: 'Finances' }).getByRole('link', { name: 'Transactions' }).click()
+  const form = page.getByRole('form', { name: 'Log a transaction' })
+  await form.getByLabel('Amount').fill('25,000')
+  await form.getByLabel('Currency').selectOption('CRC')
+  await form.getByLabel('Category').selectOption('Food')
+  await form.getByRole('button', { name: 'Log' }).click()
+  const list = page.getByRole('list', { name: 'Transactions' })
+  await expect(list.getByText('≈ $48.08')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Spent', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText('$48.08')
 })

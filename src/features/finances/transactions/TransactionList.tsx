@@ -1,0 +1,44 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import type { Category } from '../data/catalog-repo'
+import type { Transaction } from '../data/transactions-repo'
+import { formatMoney } from '../domain/money'
+
+type Props = { transactions: Transaction[]; categories: Category[]; base: string; emptyText: string; onDelete: (id: string) => Promise<void> }
+
+export function TransactionList({ transactions, categories, base, emptyText, onDelete }: Props) {
+  const locale = navigator.language
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Unknown category'
+
+  if (transactions.length === 0) return <p className="text-muted-foreground text-sm">{emptyText}</p>
+  return (
+    <ul aria-label="Transactions" className="flex flex-col divide-y">
+      {transactions.map((t) => {
+        const amount = formatMoney(t.amount, t.currency, locale)
+        const signed = t.kind === 'income' ? `+${amount}` : amount
+        return (
+          <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+            <span className="font-medium">{nameOf(t.category_id)}</span>
+            <span className="text-muted-foreground">{t.occurred_on}</span>
+            {t.note && <span className="text-muted-foreground truncate">{t.note}</span>}
+            <span className="ml-auto flex items-center gap-2">
+              <span className={t.kind === 'income' ? 'text-emerald-600' : ''}>{signed}</span>
+              {t.currency !== base && <span className="text-muted-foreground">≈ {formatMoney(t.amount_base, base, locale)}</span>}
+              {confirming === t.id ? (
+                <>
+                  <Button size="sm" variant="destructive" onClick={() => void onDelete(t.id)}>Confirm delete</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>Cancel</Button>
+                </>
+              ) : (
+                <Button size="sm" variant="ghost" aria-label={`Delete ${nameOf(t.category_id)} ${amount}`} onClick={() => setConfirming(t.id)}>
+                  Delete
+                </Button>
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
