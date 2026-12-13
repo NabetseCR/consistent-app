@@ -21,4 +21,13 @@ test('owner applies a bucket template and adds a category that persists', async 
   // Saved in the database through RLS, not just in the cache.
   await page.reload()
   await expect(page.getByRole('region', { name: 'Needs' }).getByText('Internet')).toBeVisible()
+
+  const accounts = page.getByRole('region', { name: 'Accounts' })
+  await accounts.getByLabel('Account name').fill('BAC Colones')
+  await accounts.getByLabel('Currency').selectOption('CRC')
+  await accounts.getByLabel('Type').selectOption('savings')
+  await accounts.getByRole('button', { name: 'Add account' }).click()
+  await expect(accounts.getByText('Savings · CRC')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Accounts' }).getByText('BAC Colones')).toBeVisible()
 })

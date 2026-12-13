@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import type { CatalogRepo } from '../data/catalog-repo'
 import { buildStarterPlan } from '../domain/starter-plan'
 import { BucketCard, type BucketActions } from './BucketCard'
@@ -6,11 +7,13 @@ import { TemplatePicker } from './TemplatePicker'
 
 const catalogKey = ['finances', 'catalog'] as const
 
-export function SetupPage({ repo }: { repo: CatalogRepo }) {
+/** Buckets and categories, then any further setup sections (accounts, rates). */
+export function SetupPage({ repo, children }: { repo: CatalogRepo; children?: ReactNode }) {
   return (
     <section className="flex flex-col gap-4" aria-labelledby="setup-heading">
       <h2 id="setup-heading" className="text-xl font-semibold">Setup</h2>
       <SetupContent repo={repo} />
+      {children}
     </section>
   )
 }
