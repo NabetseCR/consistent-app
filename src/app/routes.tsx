@@ -3,6 +3,8 @@ import type { AuthService } from '@/features/auth/auth-service'
 import { BudgetPage } from '@/features/finances/budget/BudgetPage'
 import { createAccountsRepo } from '@/features/finances/data/accounts-repo'
 import { createBudgetRepo } from '@/features/finances/data/budget-repo'
+import { createDebtsRepo } from '@/features/finances/data/debts-repo'
+import { createGoalsRepo } from '@/features/finances/data/goals-repo'
 import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
 import { createRatesRepo } from '@/features/finances/data/rates-repo'
 import { createTransactionsRepo } from '@/features/finances/data/transactions-repo'
@@ -53,6 +55,8 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                   catalog={createCatalogRepo(supabase)}
                   accounts={createAccountsRepo(supabase)}
                   rates={createRatesRepo(supabase)}
+                  goals={createGoalsRepo(supabase)}
+                  debts={createDebtsRepo(supabase)}
                 />
               ),
             },
