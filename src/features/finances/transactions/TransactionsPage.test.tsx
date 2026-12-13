@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { AccountsRepo } from '../data/accounts-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
+import type { Debt, DebtsRepo } from '../data/debts-repo'
+import type { Goal, GoalsRepo } from '../data/goals-repo'
 import type { RatesRepo } from '../data/rates-repo'
 import type { Transaction, TransactionsRepo } from '../data/transactions-repo'
 import { monthBounds } from '../domain/ledger'
@@ -57,7 +59,20 @@ function fakes() {
     }),
     add: unused,
   }
-  return { stored, repos: { repo: transactions, catalog, accounts, rates } }
+  const debt: Debt = {
+    debt_id: 'd-car', name: 'Car loan', kind: 'loan', currency: 'CRC', starting_balance: '5000000.00', installment_amount: null,
+    starts_on: '2026-01-01', archived_at: null, paid: '0', remaining: '5000000.00', installments_left: null,
+  }
+  const goal: Goal = {
+    goal_id: 'g-trip', name: 'Trip', currency: 'USD', target_amount: '1000.00', target_date: '2027-06-01', archived_at: null,
+    saved: '0', pct: '0.00', remaining: '1000.00', monthly_needed: '166.67',
+  }
+  const goals: GoalsRepo = {
+    load: async () => ({ bookId: 'book-1', goals: [goal, { ...goal, goal_id: 'g-old', name: 'Old goal', archived_at: '2026-01-01' }] }),
+    add: unused, withdraw: unused, archive: unused,
+  }
+  const debts: DebtsRepo = { load: async () => ({ bookId: 'book-1', debts: [debt] }), add: unused, archive: unused }
+  return { stored, repos: { repo: transactions, catalog, accounts, rates, goals, debts } }
 }
 
 async function renderPage(f = fakes()) {
@@ -99,6 +114,50 @@ describe('TransactionsPage', () => {
     await userEvent.selectOptions(within(form).getByLabelText('Account'), 'BAC Colones')
     expect(within(form).queryByLabelText('Currency')).not.toBeInTheDocument()
     expect(form).toHaveTextContent('CRC from BAC Colones')
+  })
+
+  it("pays a debt from an expense, in the debt's currency", async () => {
+    const { form, stored } = await renderPage()
+    await userEvent.selectOptions(within(form).getByLabelText('Link'), 'Pays Car loan')
+    expect(within(form).queryByLabelText('Currency')).not.toBeInTheDocument()
+    expect(form).toHaveTextContent('CRC for Car loan')
+    await userEvent.type(within(form).getByLabelText('Amount'), '200000')
+    await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
+    await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
+
+    expect(stored[0]).toMatchObject({ currency: 'CRC', debt_id: 'd-car', goal_id: null, fx_rate_to_base: '0.001923' })
+    const list = screen.getByRole('list', { name: 'Transactions' })
+    expect(await within(list).findByText('Pays Car loan')).toBeInTheDocument()
+  })
+
+  it('funds a goal from an expense, and offers only active goals', async () => {
+    const { form, stored } = await renderPage()
+    const options = within(within(form).getByLabelText('Link')).getAllByRole('option').map((o) => o.textContent)
+    expect(options).toEqual(['Not linked', 'Pays Car loan', 'Funds Trip'])
+    await userEvent.selectOptions(within(form).getByLabelText('Link'), 'Funds Trip')
+    await userEvent.type(within(form).getByLabelText('Amount'), '250')
+    await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
+    await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
+    expect(stored[0]).toMatchObject({ currency: 'USD', goal_id: 'g-trip', debt_id: null })
+  })
+
+  it("refuses an account whose currency differs from the debt's or goal's", async () => {
+    const { form, stored } = await renderPage()
+    await userEvent.selectOptions(within(form).getByLabelText('Link'), 'Funds Trip')
+    await userEvent.selectOptions(within(form).getByLabelText('Account'), 'BAC Colones')
+    await userEvent.type(within(form).getByLabelText('Amount'), '250')
+    await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
+    await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Trip is in USD, but BAC Colones is in CRC. Pick another account or none.')
+    expect(stored).toHaveLength(0)
+  })
+
+  it('only offers links for expenses', async () => {
+    const { form } = await renderPage()
+    await userEvent.selectOptions(within(form).getByLabelText('Link'), 'Pays Car loan')
+    await userEvent.click(within(form).getByLabelText('Income'))
+    expect(within(form).queryByLabelText('Link')).not.toBeInTheDocument()
+    expect(within(form).getByLabelText('Currency')).toBeInTheDocument()
   })
 
   it.each([

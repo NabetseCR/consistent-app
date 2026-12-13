@@ -14,13 +14,16 @@ export type Transaction = {
   amount_base: string
   category_id: string
   account_id: string | null
+  /** Set when this expense pays down a debt or funds a goal (never both). */
+  debt_id: string | null
+  goal_id: string | null
   note: string | null
 }
 export type NewTransaction = Omit<Transaction, 'id' | 'amount_base'>
 export type MonthSummary = { income: string; planned_total: string; spent_total: string; unallocated: string }
 export type MonthLedger = { bookId: string; baseCurrency: string; transactions: Transaction[]; summary: MonthSummary | null }
 
-/** Port for the Transactions screen (income and expenses; goals and debts come later). */
+/** Port for the Transactions screen: income and expenses, which may be linked to a debt or goal. */
 export type TransactionsRepo = {
   loadMonth(month: string): Promise<MonthLedger>
   add(bookId: string, tx: NewTransaction): Promise<void>
@@ -29,7 +32,7 @@ export type TransactionsRepo = {
 
 // ::text keeps numeric exact; PostgREST would otherwise send floats.
 const txColumns =
-  'id, kind, occurred_on, amount::text, currency, fx_rate_to_base::text, amount_base::text, category_id, account_id, note'
+  'id, kind, occurred_on, amount::text, currency, fx_rate_to_base::text, amount_base::text, category_id, account_id, debt_id, goal_id, note'
 const summaryColumns = 'income::text, planned_total::text, spent_total::text, unallocated::text'
 
 export function createTransactionsRepo(db: SupabaseClient): TransactionsRepo {
