@@ -8,7 +8,8 @@ import { createGoalsRepo } from '@/features/finances/data/goals-repo'
 import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
 import { createRatesRepo } from '@/features/finances/data/rates-repo'
 import { createTransactionsRepo } from '@/features/finances/data/transactions-repo'
-import { FinancesLayout, FinancesPlaceholder } from '@/features/finances/FinancesLayout'
+import { DebtsPage } from '@/features/finances/debts/DebtsPage'
+import { FinancesLayout } from '@/features/finances/FinancesLayout'
 import { GoalsPage } from '@/features/finances/goals/GoalsPage'
 import { AccountsSection } from '@/features/finances/setup/AccountsSection'
 import { RatesSection } from '@/features/finances/setup/RatesSection'
@@ -66,7 +67,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
               element: <BudgetPage repo={createBudgetRepo(supabase)} catalog={createCatalogRepo(supabase)} />,
             },
             { path: 'goals', element: <GoalsPage repo={createGoalsRepo(supabase)} /> },
-            { path: 'debts', element: <FinancesPlaceholder title="Debts" /> },
+            { path: 'debts', element: <DebtsPage repo={createDebtsRepo(supabase)} /> },
           ],
         },
         { path: '*', element: <p role="alert">Page not found.</p> },
