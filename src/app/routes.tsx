@@ -1,6 +1,9 @@
 import { Navigate, type RouteObject } from 'react-router'
 import type { AuthService } from '@/features/auth/auth-service'
+import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
 import { FinancesLayout, FinancesPlaceholder } from '@/features/finances/FinancesLayout'
+import { SetupPage } from '@/features/finances/setup/SetupPage'
+import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
 import { HomePage } from './HomePage'
 
@@ -25,7 +28,10 @@ export function appRoutes(authService: AuthService): RouteObject[] {
           element: <FinancesLayout screens={financeScreens} />,
           children: [
             { index: true, element: <Navigate to="transactions" replace /> },
-            ...financeScreens.map(({ path, label }) => ({ path, element: <FinancesPlaceholder title={label} /> })),
+            { path: 'setup', element: <SetupPage repo={createCatalogRepo(supabase)} /> },
+            ...financeScreens
+              .filter(({ path }) => path !== 'setup')
+              .map(({ path, label }) => ({ path, element: <FinancesPlaceholder title={label} /> })),
           ],
         },
         { path: '*', element: <p role="alert">Page not found.</p> },
