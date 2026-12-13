@@ -7,10 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import type { AccountsRepo } from '../data/accounts-repo'
+import { financeKeys } from '../data/query-keys'
 import { accountKindLabel, accountKinds, supportedCurrencies } from '../domain/currencies'
 import { NameForm } from './NameForm'
 
-const accountsKey = ['finances', 'accounts'] as const
+const accountsKey = financeKeys.accounts
 const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
 
 export function AccountsSection({ repo }: { repo: AccountsRepo }) {

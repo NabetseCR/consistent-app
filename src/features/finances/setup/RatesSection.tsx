@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import type { FxRate, RatesRepo } from '../data/rates-repo'
+import { financeKeys } from '../data/query-keys'
 import { supportedCurrencies } from '../domain/currencies'
 import { invertRate } from '../domain/money'
 
-const ratesKey = ['finances', 'rates'] as const
+const ratesKey = financeKeys.rates
 const quoteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 
 /** "1 USD ≈ 520.02 CRC": the stored rate inverted back, formatted from the exact string. */

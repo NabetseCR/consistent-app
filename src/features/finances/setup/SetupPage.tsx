@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import type { CatalogRepo } from '../data/catalog-repo'
+import { financeKeys } from '../data/query-keys'
 import { buildStarterPlan } from '../domain/starter-plan'
 import { BucketCard, type BucketActions } from './BucketCard'
 import { TemplatePicker } from './TemplatePicker'
 
-const catalogKey = ['finances', 'catalog'] as const
+const catalogKey = financeKeys.catalog
 
 /** Buckets and categories, then any further setup sections (accounts, rates). */
 export function SetupPage({ repo, children }: { repo: CatalogRepo; children?: ReactNode }) {

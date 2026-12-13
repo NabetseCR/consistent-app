@@ -1,0 +1,66 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { monthBounds } from '../domain/ledger'
+import { check, personalBook } from './db'
+
+export type TxKind = 'income' | 'expense'
+/** Money columns are exact decimal strings, never JSON numbers. */
+export type Transaction = {
+  id: string
+  kind: TxKind
+  occurred_on: string
+  amount: string
+  currency: string
+  fx_rate_to_base: string
+  amount_base: string
+  category_id: string
+  account_id: string | null
+  note: string | null
+}
+export type NewTransaction = Omit<Transaction, 'id' | 'amount_base'>
+export type MonthSummary = { income: string; planned_total: string; spent_total: string; unallocated: string }
+export type MonthLedger = { bookId: string; baseCurrency: string; transactions: Transaction[]; summary: MonthSummary | null }
+
+/** Port for the Transactions screen (income and expenses; goals and debts come later). */
+export type TransactionsRepo = {
+  loadMonth(month: string): Promise<MonthLedger>
+  add(bookId: string, tx: NewTransaction): Promise<void>
+  remove(id: string): Promise<void>
+}
+
+// ::text keeps numeric exact; PostgREST would otherwise send floats.
+const txColumns =
+  'id, kind, occurred_on, amount::text, currency, fx_rate_to_base::text, amount_base::text, category_id, account_id, note'
+const summaryColumns = 'income::text, planned_total::text, spent_total::text, unallocated::text'
+
+export function createTransactionsRepo(db: SupabaseClient): TransactionsRepo {
+  return {
+    async loadMonth(month) {
+      const book = await personalBook(db)
+      const { from, to } = monthBounds(month)
+      const [transactions, summary] = await Promise.all([
+        db
+          .from('transactions')
+          .select(txColumns)
+          .eq('book_id', book.id)
+          .in('kind', ['income', 'expense'])
+          .gte('occurred_on', from)
+          .lt('occurred_on', to)
+          .order('occurred_on', { ascending: false })
+          .order('created_at', { ascending: false }),
+        db.from('month_summary').select(summaryColumns).eq('book_id', book.id).eq('month', from).maybeSingle(),
+      ])
+      return {
+        bookId: book.id,
+        baseCurrency: book.base_currency,
+        transactions: check<Transaction[]>(transactions),
+        summary: check<MonthSummary | null>(summary),
+      }
+    },
+    async add(bookId, tx) {
+      check(await db.from('transactions').insert({ book_id: bookId, ...tx }))
+    },
+    async remove(id) {
+      check(await db.from('transactions').delete().eq('id', id))
+    },
+  }
+}
