@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, invertRate, parseAmount, toBase } from './money'
+import { compareAmounts, formatMoney, invertRate, parseAmount, shareOf, toBase } from './money'
 
 /** ICU uses NBSP / narrow NBSP in some locales; compare with plain spaces. */
 const plain = (s: string) => s.replace(/\s/g, ' ')
@@ -144,5 +144,33 @@ describe('invertRate', () => {
 
   it.each(['0', '-520', 'abc', '1e3', '', '0.0000001'])('rejects %j', (quote) => {
     expect(() => invertRate(quote)).toThrow()
+  })
+})
+
+describe('shareOf (bar widths only)', () => {
+  it('gives part / whole as a fraction for drawing', () => {
+    expect(shareOf('25.00', '100.00')).toBe(0.25)
+    expect(shareOf('48.08', '100.00')).toBeCloseTo(0.4808, 10)
+    expect(shareOf('150.00', '100.00')).toBe(1.5) // over budget: caller caps the bar
+  })
+
+  it('is exact for cents that floats cannot add (0.1 + 0.2)', () => {
+    expect(shareOf('0.30', '0.30')).toBe(1)
+  })
+
+  it('returns null when there is nothing to compare against', () => {
+    expect(shareOf('10.00', '0.00')).toBeNull()
+    expect(shareOf('0.00', '0')).toBeNull()
+  })
+
+  it('rejects non-decimal input', () => {
+    expect(() => shareOf('abc', '1')).toThrow()
+  })
+})
+
+describe('compareAmounts (sorting)', () => {
+  it('orders exact decimals', () => {
+    expect(['40.00', '350.10', '-5.00', '350.09'].sort(compareAmounts)).toEqual(['-5.00', '40.00', '350.09', '350.10'])
+    expect(compareAmounts('1', '1.00')).toBe(0)
   })
 })

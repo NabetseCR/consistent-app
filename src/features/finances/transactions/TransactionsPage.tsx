@@ -1,21 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { AccountsRepo } from '../data/accounts-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
 import { financeKeys } from '../data/query-keys'
 import type { RatesRepo } from '../data/rates-repo'
 import type { MonthSummary, TransactionsRepo } from '../data/transactions-repo'
-import { shiftMonth } from '../domain/ledger'
 import { formatMoney } from '../domain/money'
+import { MonthHeading, monthLabel } from '../MonthHeading'
 import { TransactionForm } from './TransactionForm'
 import { TransactionList } from './TransactionList'
 
 type Props = { repo: TransactionsRepo; catalog: CatalogRepo; accounts: AccountsRepo; rates: RatesRepo; today?: string }
-
-const monthLabel = (month: string) =>
-  new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
 
 /** Container: month state, data loading and writes. Form and list are presentational. */
 export function TransactionsPage({ repo, catalog, accounts, rates, today = new Date().toLocaleDateString('en-CA') }: Props) {
@@ -27,16 +23,7 @@ export function TransactionsPage({ repo, catalog, accounts, rates, today = new D
   const fx = useQuery({ queryKey: financeKeys.rates, queryFn: () => rates.load() })
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
 
-  const heading = (
-    <div className="flex items-center gap-2">
-      <h2 className="text-xl font-semibold">Transactions</h2>
-      <span className="ml-auto flex items-center gap-1">
-        <Button size="sm" variant="ghost" aria-label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</Button>
-        <span className="min-w-32 text-center text-sm">{monthLabel(month)}</span>
-        <Button size="sm" variant="ghost" aria-label="Next month" onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</Button>
-      </span>
-    </div>
-  )
+  const heading = <MonthHeading title="Transactions" month={month} onChange={setMonth} />
   if (ledger.isError || cat.isError || acc.isError || fx.isError) return <>{heading}<p role="alert">Could not load your transactions.</p></>
   if (!ledger.data || !cat.data || !acc.data || !fx.data) return <>{heading}<p aria-busy="true">Loading transactions…</p></>
 
