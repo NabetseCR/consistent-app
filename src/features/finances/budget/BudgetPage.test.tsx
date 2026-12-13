@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { BudgetRepo, BudgetRow } from '../data/budget-repo'
+import type { BucketShare, BudgetRepo, BudgetRow } from '../data/budget-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
 import { shiftMonth } from '../domain/ledger'
 import { BudgetPage } from './BudgetPage'
@@ -17,7 +17,11 @@ const money = (c: bigint) => {
 }
 
 /** Mirrors budget_vs_actual, including its shape: a missing side is coalesce(x, 0), so '0', not '0.00'. */
-function fakes(spent: Record<string, Record<string, string>> = {}, plans: Record<string, Record<string, string>> = {}) {
+function fakes(
+  spent: Record<string, Record<string, string>> = {},
+  plans: Record<string, Record<string, string>> = {},
+  shares: BucketShare[] = [],
+) {
   const budget: BudgetRepo = {
     loadMonth: async (month) => {
       const plan = plans[month]
@@ -29,7 +33,7 @@ function fakes(spent: Record<string, Record<string, string>> = {}, plans: Record
       })
       const previous = plans[shiftMonth(month, -1)]
       return {
-        bookId: 'book-1', baseCurrency: 'USD', budgetId: plan ? `b-${month}` : null, rows, summary: null,
+        bookId: 'book-1', baseCurrency: 'USD', budgetId: plan ? `b-${month}` : null, rows, summary: null, shares,
         previousHasPlan: !!previous && Object.keys(previous).length > 0,
       }
     },
@@ -47,12 +51,14 @@ function fakes(spent: Record<string, Record<string, string>> = {}, plans: Record
       buckets: [
         { id: 'needs', name: 'Needs', kind: 'needs', target_pct: 50, sort_order: 0 },
         { id: 'wants', name: 'Wants', kind: 'wants', target_pct: 30, sort_order: 1 },
+        { id: 'savings', name: 'Savings', kind: 'savings', target_pct: 20, sort_order: 2 },
       ],
       categories: [
         { id: 'food', bucket_id: 'needs', name: 'Food', kind: 'expense', archived_at: null, sort_order: 0 },
         { id: 'gas', bucket_id: 'needs', name: 'Gas', kind: 'expense', archived_at: null, sort_order: 1 },
         { id: 'gym', bucket_id: 'wants', name: 'Gym', kind: 'expense', archived_at: null, sort_order: 0 },
         { id: 'old', bucket_id: 'wants', name: 'Old', kind: 'expense', archived_at: '2026-01-01', sort_order: 1 },
+        { id: 'trip', bucket_id: 'savings', name: 'Trip', kind: 'expense', archived_at: null, sort_order: 0 },
         { id: 'salary', bucket_id: 'needs', name: 'Salary', kind: 'income', archived_at: null, sort_order: 9 },
       ],
     }),
@@ -113,6 +119,27 @@ describe('BudgetPage', () => {
     expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Gas'])
     expect(screen.queryByText(/\$0\.00 left/)).not.toBeInTheDocument()
     expect(screen.getByText('No spending logged this month.')).toBeInTheDocument()
+  })
+
+  it("shows each bucket's share of income next to its target", async () => {
+    renderPage(fakes({}, { '2026-12': {} }, [
+      { bucket_id: 'needs', target_pct: '50.00', planned_pct: '63.0', spent_pct: '15.0' },
+      { bucket_id: 'wants', target_pct: '30.00', planned_pct: '0.0', spent_pct: '0.5' },
+      { bucket_id: 'savings', target_pct: '20.00', planned_pct: '25.0', spent_pct: '0.0' },
+    ]))
+    const needs = await screen.findByRole('group', { name: 'Needs' })
+    expect(needs).toHaveTextContent('Planned 63% · spent 15% of income · target 50%')
+    expect(within(needs).getByText('Above target')).toBeInTheDocument()
+    const wants = screen.getByRole('group', { name: 'Wants' })
+    expect(wants).toHaveTextContent('Planned 0% · spent 0.5% of income · target 30%')
+    expect(within(wants).queryByText('Above target')).not.toBeInTheDocument()
+    // Saving more than the target is good news, not a warning.
+    expect(within(screen.getByRole('group', { name: 'Savings' })).queryByText('Above target')).not.toBeInTheDocument()
+  })
+
+  it('shows only the target until income is logged', async () => {
+    renderPage(fakes({}, { '2026-12': {} }, [{ bucket_id: 'needs', target_pct: '50.00', planned_pct: null, spent_pct: null }]))
+    expect(await screen.findByRole('group', { name: 'Needs' })).toHaveTextContent('Target 50% · log income to see shares')
   })
 
   it('flags overspending with words, not only color', async () => {

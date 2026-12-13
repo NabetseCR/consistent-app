@@ -26,7 +26,7 @@ export function BudgetPage({ repo, catalog, today = new Date().toLocaleDateStrin
   if (budget.isError || cat.isError) return <>{heading}<p role="alert">Could not load your budget.</p></>
   if (!budget.data || !cat.data) return <>{heading}<p aria-busy="true">Loading budget…</p></>
 
-  const { bookId, budgetId, baseCurrency: base, rows, summary, previousHasPlan } = budget.data
+  const { bookId, budgetId, baseCurrency: base, rows, summary, shares, previousHasPlan } = budget.data
   const locale = navigator.language
   const start = async (copy: boolean) => {
     setBusy(true)
@@ -57,6 +57,7 @@ export function BudgetPage({ repo, catalog, today = new Date().toLocaleDateStrin
               buckets={cat.data.buckets}
               categories={cat.data.categories}
               rows={rows}
+              shares={shares}
               base={base}
               onSave={async (categoryId, planned) => {
                 await repo.setPlanned(bookId, budgetId, categoryId, planned)

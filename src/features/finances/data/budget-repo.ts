@@ -5,12 +5,15 @@ import type { MonthSummary } from './transactions-repo'
 
 /** One category's month, from the budget_vs_actual view. Amounts are base-currency strings. */
 export type BudgetRow = { category_id: string; planned: string; spent: string; remaining: string }
+/** One bucket's month, from bucket_vs_target. Percentages of income; null when no income is logged. */
+export type BucketShare = { bucket_id: string; target_pct: string; planned_pct: string | null; spent_pct: string | null }
 export type BudgetMonth = {
   bookId: string
   baseCurrency: string
   budgetId: string | null
   rows: BudgetRow[]
   summary: MonthSummary | null
+  shares: BucketShare[]
   previousHasPlan: boolean
 }
 
@@ -32,7 +35,7 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
   return {
     async loadMonth(month) {
       const book = await personalBook(db)
-      const [id, previousId, rows, summary] = await Promise.all([
+      const [id, previousId, rows, summary, shares] = await Promise.all([
         budgetId(book.id, month),
         budgetId(book.id, shiftMonth(month, -1)),
         db
@@ -46,6 +49,11 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
           .eq('book_id', book.id)
           .eq('month', first(month))
           .maybeSingle(),
+        db
+          .from('bucket_vs_target')
+          .select('bucket_id, target_pct::text, planned_pct::text, spent_pct::text')
+          .eq('book_id', book.id)
+          .eq('month', first(month)),
       ])
       const previousLines = previousId
         ? (await db.from('budget_lines').select('id', { count: 'exact', head: true }).eq('budget_id', previousId)).count
@@ -56,6 +64,7 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
         budgetId: id,
         rows: check<BudgetRow[]>(rows),
         summary: check<MonthSummary | null>(summary),
+        shares: check<BucketShare[]>(shares),
         previousHasPlan: (previousLines ?? 0) > 0,
       }
     },
