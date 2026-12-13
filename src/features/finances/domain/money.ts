@@ -130,3 +130,27 @@ export function invertRate(quote: string): string {
   const digits = micro.toString().padStart(RATE_DECIMALS + 1, '0')
   return `${digits.slice(0, -RATE_DECIMALS)}.${digits.slice(-RATE_DECIMALS)}`
 }
+
+/** Exact integer cents. numeric(14,2) fits in 2^53, so Number(cents) stays exact. */
+function toCents(amount: string): bigint {
+  if (!AMOUNT.test(amount)) throw new RangeError(`Not a 2-decimal amount: ${JSON.stringify(amount)}`)
+  const { units, scale } = toScaled(amount)
+  return units * 10n ** BigInt(2 - scale)
+}
+
+/**
+ * part / whole as a fraction, for DRAWING only (bar widths, meter fills): never
+ * fed back into a money value. Both sides become exact integer cents first, so
+ * the only float step is the final division. Null when whole is zero.
+ */
+export function shareOf(part: string, whole: string): number | null {
+  const w = toCents(whole)
+  if (w === 0n) return null
+  return Number(toCents(part)) / Number(w)
+}
+
+/** Sort comparator for 2-decimal amounts, exact (no float parsing). */
+export function compareAmounts(a: string, b: string): number {
+  const d = toCents(a) - toCents(b)
+  return d < 0n ? -1 : d > 0n ? 1 : 0
+}

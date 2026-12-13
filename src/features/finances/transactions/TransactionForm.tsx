@@ -7,17 +7,11 @@ import type { FxRate } from '../data/rates-repo'
 import type { NewTransaction, TxKind } from '../data/transactions-repo'
 import { supportedCurrencies } from '../domain/currencies'
 import { rateFor } from '../domain/ledger'
-import { invertRate, parseAmount, type ParseError } from '../domain/money'
+import { invertRate, parseAmount } from '../domain/money'
+import { amountErrors } from '../amount-errors'
 
 export type FormOptions = { base: string; categories: Category[]; accounts: Account[]; rates: FxRate[] }
 
-const amountErrors: Record<ParseError, string> = {
-  empty: 'Enter an amount.',
-  invalid: 'Enter an amount like 1,234.56.',
-  negative: 'Amounts are positive. Pick Income or Expense instead.',
-  too_many_decimals: 'Use at most 2 decimals.',
-  too_large: 'That amount is too large.',
-}
 const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
 const quoteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 
