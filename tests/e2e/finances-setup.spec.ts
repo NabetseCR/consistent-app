@@ -30,4 +30,12 @@ test('owner applies a bucket template and adds a category that persists', async 
   await expect(accounts.getByText('Savings · CRC')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('region', { name: 'Accounts' }).getByText('BAC Colones')).toBeVisible()
+
+  // Stored as rate_to_base 0.001923 (numeric, read back as text), shown inverted.
+  const rates = page.getByRole('region', { name: 'Exchange rates' })
+  await rates.getByLabel('Rate', { exact: true }).fill('520')
+  await rates.getByLabel('Rate currency').selectOption('CRC')
+  await rates.getByRole('button', { name: 'Add rate' }).click()
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Exchange rates' }).getByText('1 USD ≈ 520.02 CRC')).toBeVisible()
 })

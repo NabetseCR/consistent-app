@@ -2,8 +2,10 @@ import { Navigate, type RouteObject } from 'react-router'
 import type { AuthService } from '@/features/auth/auth-service'
 import { createAccountsRepo } from '@/features/finances/data/accounts-repo'
 import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
+import { createRatesRepo } from '@/features/finances/data/rates-repo'
 import { FinancesLayout, FinancesPlaceholder } from '@/features/finances/FinancesLayout'
 import { AccountsSection } from '@/features/finances/setup/AccountsSection'
+import { RatesSection } from '@/features/finances/setup/RatesSection'
 import { SetupPage } from '@/features/finances/setup/SetupPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
@@ -35,6 +37,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
               element: (
                 <SetupPage repo={createCatalogRepo(supabase)}>
                   <AccountsSection repo={createAccountsRepo(supabase)} />
+                  <RatesSection repo={createRatesRepo(supabase)} />
                 </SetupPage>
               ),
             },
