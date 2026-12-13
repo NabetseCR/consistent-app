@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { adminClient, enrollTotp, localStack, resetUser, signInAal1 } from '../integration/local-stack'
 
 /** Allowlisted in supabase/seed.sql. Exists on the LOCAL stack only. */
@@ -32,4 +32,13 @@ export async function seedOwnerAtAal1(page: Page) {
   }
 
   return { freshCode }
+}
+
+/** Fresh owner, through the TOTP challenge, landing on Home with an aal2 session. */
+export async function signInAsOwner(page: Page) {
+  const { freshCode } = await seedOwnerAtAal1(page)
+  await page.reload()
+  await page.getByLabel('6-digit code').fill(await freshCode())
+  await page.getByRole('button', { name: 'Verify' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 }

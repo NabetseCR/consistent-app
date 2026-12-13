@@ -11,6 +11,8 @@ const stack = process.env.PLAYWRIGHT_BASE_URL ? null : localStack()
 export default defineConfig({
   testDir: 'tests/e2e',
   forbidOnly: !!process.env.CI,
+  // Specs share one allowlisted test user (supabase/seed.sql) that each test recreates.
+  workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
