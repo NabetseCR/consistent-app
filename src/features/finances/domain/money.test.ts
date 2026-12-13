@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, parseAmount, toBase } from './money'
+import { formatMoney, invertRate, parseAmount, toBase } from './money'
 
 /** ICU uses NBSP / narrow NBSP in some locales; compare with plain spaces. */
 const plain = (s: string) => s.replace(/\s/g, ' ')
@@ -120,5 +120,29 @@ describe('toBase', () => {
     ['1', '1e3'],
   ])('rejects amount %j with rate %j', (amount, rate) => {
     expect(() => toBase(amount, rate)).toThrow()
+  })
+})
+
+describe('invertRate', () => {
+  it('turns "1 base = N foreign" into rate_to_base with 6 decimals', () => {
+    expect(invertRate('520')).toBe('0.001923') // 1 / 520 = 0.0019230769…
+    expect(invertRate('58.5')).toBe('0.017094') // 1 / 58.5 = 0.0170940170…
+    expect(invertRate('1')).toBe('1.000000')
+    expect(invertRate('0.5')).toBe('2.000000')
+  })
+
+  it('rounds half away from zero', () => {
+    expect(invertRate('3')).toBe('0.333333')
+    expect(invertRate('1.5')).toBe('0.666667')
+    expect(invertRate('16')).toBe('0.062500')
+  })
+
+  it('stays in BigInt: no float error on exact inverses', () => {
+    expect(invertRate('8')).toBe('0.125000') // floats give 0.125 too, but 1/0.1 etc. would drift
+    expect(invertRate('0.1')).toBe('10.000000')
+  })
+
+  it.each(['0', '-520', 'abc', '1e3', '', '0.0000001'])('rejects %j', (quote) => {
+    expect(() => invertRate(quote)).toThrow()
   })
 })

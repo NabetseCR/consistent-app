@@ -110,3 +110,23 @@ export function toBase(amount: string, rate: string): string {
   const out = `${digits.slice(0, -2)}.${digits.slice(-2)}`
   return negative && cents !== 0n ? `-${out}` : out
 }
+
+const RATE_DECIMALS = 6 // fx_rates.rate_to_base is numeric(18,6)
+
+/**
+ * People quote "1 USD = 520 CRC"; the database stores CRC → USD (rate_to_base).
+ * Inverts the quote exactly in BigInt and rounds half away from zero to 6
+ * decimals. Worst case for CRC: ~8 cents on 1,000,000 colones.
+ */
+export function invertRate(quote: string): string {
+  if (!DECIMAL.test(quote) || quote.startsWith('-')) throw new RangeError(`Invalid rate: ${JSON.stringify(quote)}`)
+  const q = toScaled(quote)
+  if (q.units === 0n) throw new RangeError('Rate must be greater than zero')
+  if (q.scale > RATE_DECIMALS) throw new RangeError('Use at most 6 decimals')
+
+  // 1 / (units / 10^scale) = 10^scale / units; scaled by 10^6 for the result's decimals.
+  const numerator = 10n ** BigInt(q.scale + RATE_DECIMALS)
+  const micro = (2n * numerator + q.units) / (2n * q.units)
+  const digits = micro.toString().padStart(RATE_DECIMALS + 1, '0')
+  return `${digits.slice(0, -RATE_DECIMALS)}.${digits.slice(-RATE_DECIMALS)}`
+}
