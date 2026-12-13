@@ -3,10 +3,12 @@ import type { AuthService } from '@/features/auth/auth-service'
 import { createAccountsRepo } from '@/features/finances/data/accounts-repo'
 import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
 import { createRatesRepo } from '@/features/finances/data/rates-repo'
+import { createTransactionsRepo } from '@/features/finances/data/transactions-repo'
 import { FinancesLayout, FinancesPlaceholder } from '@/features/finances/FinancesLayout'
 import { AccountsSection } from '@/features/finances/setup/AccountsSection'
 import { RatesSection } from '@/features/finances/setup/RatesSection'
 import { SetupPage } from '@/features/finances/setup/SetupPage'
+import { TransactionsPage } from '@/features/finances/transactions/TransactionsPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
 import { HomePage } from './HomePage'
@@ -41,8 +43,19 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                 </SetupPage>
               ),
             },
+            {
+              path: 'transactions',
+              element: (
+                <TransactionsPage
+                  repo={createTransactionsRepo(supabase)}
+                  catalog={createCatalogRepo(supabase)}
+                  accounts={createAccountsRepo(supabase)}
+                  rates={createRatesRepo(supabase)}
+                />
+              ),
+            },
             ...financeScreens
-              .filter(({ path }) => path !== 'setup')
+              .filter(({ path }) => path !== 'setup' && path !== 'transactions')
               .map(({ path, label }) => ({ path, element: <FinancesPlaceholder title={label} /> })),
           ],
         },

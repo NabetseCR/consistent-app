@@ -1,0 +1,97 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import type { AccountsRepo } from '../data/accounts-repo'
+import type { CatalogRepo } from '../data/catalog-repo'
+import { financeKeys } from '../data/query-keys'
+import type { RatesRepo } from '../data/rates-repo'
+import type { MonthSummary, TransactionsRepo } from '../data/transactions-repo'
+import { shiftMonth } from '../domain/ledger'
+import { formatMoney } from '../domain/money'
+import { TransactionForm } from './TransactionForm'
+import { TransactionList } from './TransactionList'
+
+type Props = { repo: TransactionsRepo; catalog: CatalogRepo; accounts: AccountsRepo; rates: RatesRepo; today?: string }
+
+const monthLabel = (month: string) =>
+  new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
+
+/** Container: month state, data loading and writes. Form and list are presentational. */
+export function TransactionsPage({ repo, catalog, accounts, rates, today = new Date().toLocaleDateString('en-CA') }: Props) {
+  const queryClient = useQueryClient()
+  const [month, setMonth] = useState(today.slice(0, 7))
+  const ledger = useQuery({ queryKey: financeKeys.month(month), queryFn: () => repo.loadMonth(month) })
+  const cat = useQuery({ queryKey: financeKeys.catalog, queryFn: () => catalog.load() })
+  const acc = useQuery({ queryKey: financeKeys.accounts, queryFn: () => accounts.load() })
+  const fx = useQuery({ queryKey: financeKeys.rates, queryFn: () => rates.load() })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
+
+  const heading = (
+    <div className="flex items-center gap-2">
+      <h2 className="text-xl font-semibold">Transactions</h2>
+      <span className="ml-auto flex items-center gap-1">
+        <Button size="sm" variant="ghost" aria-label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</Button>
+        <span className="min-w-32 text-center text-sm">{monthLabel(month)}</span>
+        <Button size="sm" variant="ghost" aria-label="Next month" onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</Button>
+      </span>
+    </div>
+  )
+  if (ledger.isError || cat.isError || acc.isError || fx.isError) return <>{heading}<p role="alert">Could not load your transactions.</p></>
+  if (!ledger.data || !cat.data || !acc.data || !fx.data) return <>{heading}<p aria-busy="true">Loading transactions…</p></>
+
+  const base = ledger.data.baseCurrency
+  return (
+    <div className="flex flex-col gap-4">
+      {heading}
+      {ledger.data.summary && <SummaryCard summary={ledger.data.summary} base={base} />}
+      <Card>
+        <CardContent className="pt-0">
+          <TransactionForm
+            today={today}
+            options={{ base, categories: cat.data.categories, accounts: acc.data.accounts, rates: fx.data.rates }}
+            onSubmit={async (tx) => {
+              await repo.add(ledger.data.bookId, tx)
+              await refresh()
+            }}
+          />
+        </CardContent>
+      </Card>
+      <TransactionList
+        transactions={ledger.data.transactions}
+        categories={cat.data.categories}
+        base={base}
+        emptyText={`No transactions in ${monthLabel(month)}.`}
+        onDelete={async (id) => {
+          await repo.remove(id)
+          await refresh()
+        }}
+      />
+    </div>
+  )
+}
+
+function SummaryCard({ summary, base }: { summary: MonthSummary; base: string }) {
+  const locale = navigator.language
+  const items = [
+    ['Income', summary.income],
+    ['Spent', summary.spent_total],
+    ['Planned', summary.planned_total],
+    ['Unallocated', summary.unallocated],
+  ] as const
+  return (
+    <Card>
+      <CardHeader><CardTitle className="sr-only">Month summary</CardTitle></CardHeader>
+      <CardContent>
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {items.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-muted-foreground text-xs">{label}</dt>
+              <dd className="font-medium">{formatMoney(value, base, locale)}</dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
+  )
+}
