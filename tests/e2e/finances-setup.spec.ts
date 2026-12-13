@@ -51,6 +51,12 @@ test('owner sets up the catalog, then logs a CRC expense and budgets against it'
   await page.reload()
   await expect(page.getByText('Spent', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText('$48.08')
 
+  await form.getByLabel('Income').check()
+  await form.getByLabel('Amount').fill('1000')
+  await form.getByLabel('Category').selectOption('Salary')
+  await form.getByRole('button', { name: 'Log' }).click()
+  await expect(list.getByText('+$1,000.00')).toBeVisible()
+
   // Budget: plan Food, then budget_vs_actual (a SQL view) gives what is left.
   await page.getByRole('navigation', { name: 'Finances' }).getByRole('link', { name: 'Budget' }).click()
   await page.getByRole('button', { name: 'Start an empty plan' }).click()
@@ -60,4 +66,6 @@ test('owner sets up the catalog, then logs a CRC expense and budgets against it'
   await page.reload()
   await expect(page.getByLabel('Planned for Food')).toHaveValue('100.00')
   await expect(page.getByRole('list', { name: 'Spending by category' }).getByText('$48.08')).toBeVisible()
+  // bucket_vs_target: 100 planned and 48.08 spent of 1,000 income.
+  await expect(page.getByRole('group', { name: 'Needs' })).toContainText('Planned 10% · spent 4.8% of income · target 50%')
 })

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
-import type { BudgetRow } from '../data/budget-repo'
+import type { BucketShare, BudgetRow } from '../data/budget-repo'
 import type { Bucket, Category } from '../data/catalog-repo'
 import { amountErrors } from '../amount-errors'
 import { compareAmounts, formatMoney, parseAmount, shareOf } from '../domain/money'
@@ -9,6 +9,7 @@ type Props = {
   buckets: Bucket[]
   categories: Category[]
   rows: BudgetRow[]
+  shares: BucketShare[]
   base: string
   onSave: (categoryId: string, planned: string) => Promise<void>
 }
@@ -18,12 +19,15 @@ const ZERO: BudgetRow = { category_id: '', planned: '0', spent: '0', remaining: 
 const isZero = (amount: string) => compareAmounts(amount, '0') === 0
 
 /** Plan editor: one planned input per expense category, with a meter of spending against it. */
-export function BudgetLines({ buckets, categories, rows, base, onSave }: Props) {
+export function BudgetLines({ buckets, categories, rows, shares, base, onSave }: Props) {
   const locale = navigator.language
   const [error, setError] = useState<string | null>(null)
   const byCategory = new Map(rows.map((r) => [r.category_id, r]))
   const shown = categories.filter((c) => c.kind === 'expense' && (!c.archived_at || byCategory.has(c.id)))
   const plain = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const pct = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
+  const percent = (value: string) => `${pct.format(value as Intl.StringNumericLiteral)}%`
+  const shareOfBucket = new Map(shares.map((b) => [b.bucket_id, b]))
 
   async function save(category: Category, current: string, input: string) {
     const parsed = input.trim() ? parseAmount(input, locale) : ({ ok: true, value: '0.00' } as const)
@@ -47,8 +51,11 @@ export function BudgetLines({ buckets, categories, rows, base, onSave }: Props) 
         const inBucket = shown.filter((c) => c.bucket_id === bucket.id)
         if (inBucket.length === 0) return null
         return (
-          <fieldset key={bucket.id} className="flex flex-col gap-3">
-            <legend className="text-muted-foreground mb-1 text-xs font-medium uppercase">{bucket.name}</legend>
+          <fieldset key={bucket.id} aria-label={bucket.name} className="flex flex-col gap-3">
+            <legend className="mb-1 text-xs">
+              <span className="text-muted-foreground font-medium uppercase">{bucket.name}</span>
+              <BucketTarget share={shareOfBucket.get(bucket.id)} warnAbove={bucket.kind !== 'savings'} percent={percent} />
+            </legend>
             {inBucket.map((c) => {
               const row = byCategory.get(c.id) ?? ZERO
               const unplanned = isZero(row.planned)
@@ -107,5 +114,25 @@ export function BudgetLines({ buckets, categories, rows, base, onSave }: Props) 
         )
       })}
     </div>
+  )
+}
+
+/** "Planned 63% · spent 15% of income · target 50%": the 50/30/20 check, from bucket_vs_target. */
+function BucketTarget({ share, warnAbove, percent }: { share: BucketShare | undefined; warnAbove: boolean; percent: (v: string) => string }) {
+  if (!share) return null
+  if (share.planned_pct === null || share.spent_pct === null) {
+    return <span className="text-muted-foreground"> · Target {percent(share.target_pct)} · log income to see shares</span>
+  }
+  // Percentages, not money: comparing them as numbers is fine.
+  const above = warnAbove && Number(share.planned_pct) > Number(share.target_pct)
+  return (
+    <span className="text-muted-foreground">
+      {' · '}Planned {percent(share.planned_pct)} · spent {percent(share.spent_pct)} of income · target {percent(share.target_pct)}
+      {above && (
+        <span className="text-destructive font-medium">
+          {' '}<span aria-hidden="true">⚠ </span><span>Above target</span>
+        </span>
+      )}
+    </span>
   )
 }
