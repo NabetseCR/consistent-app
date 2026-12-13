@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-// Step 1 smoke: a visitor with no session sees only the sign-in screen.
-// Full Google + TOTP sign-in E2E is deferred (see docs/setup.md, "Open items").
+// Smoke: a visitor with no session sees only the sign-in screen.
+// The signed-in path (TOTP gate → shell) is covered by finances-shell.spec.ts.
 test('a visitor without a session only sees Google sign-in', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: /sign in with google/i })).toBeVisible()

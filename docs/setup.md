@@ -83,7 +83,7 @@ In **both** projects:
 
 ## Open items for later steps
 
-- **E2E sign-in** (decided in step 2, F3): Playwright runs in CI against the **local** Supabase stack with a seeded email/password + TOTP test user. No test credentials exist on hosted projects or in GitHub secrets.
+- [x] **E2E sign-in** (decided in step 2, F3; done in Finances PR 5): Playwright runs in CI against the **local** Supabase stack with a seeded email/password + TOTP test user (`e2e-owner@test.local`, allowlisted in `supabase/seed.sql`). The test hands the browser a password-only (aal1) session and types a real TOTP code into the app's challenge screen; the app itself has no password form. No test credentials exist on hosted projects or in GitHub secrets. Run locally with `pnpm db:start` then `pnpm test:e2e`.
 - **Session time-box and inactivity timeout** need the Supabase Pro plan. On Free, the 15-minute access token plus global sign-out is the control.
 - **Backups (SPEC §4)** are not part of step 1 and must not slip past v1.
 - [x] **Scoped Supabase access tokens** (done 2026-12-12): one token per GitHub environment, each limited to its own project, expiring after 1 year. Permissions, all **Read only**, which is the minimum for `supabase link` plus the IPv4 pooler lookup:

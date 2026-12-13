@@ -70,9 +70,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   e2e:
+    # Job name kept as-is: it is a required status check on main.
     name: E2E smoke (Playwright)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -81,6 +82,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Start local Supabase (DB + Auth + REST only)
+        # E2E signs in a seeded email + TOTP user on this LOCAL stack; Google is not exercised.
+        env:
+          SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: ci-unused
+          SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET: ci-unused
+        run: pnpm exec supabase start -x studio,imgproxy,vector,logflare,edge-runtime,storage-api,realtime,postgres-meta,supavisor,mailpit
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
 
