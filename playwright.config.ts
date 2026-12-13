@@ -1,9 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
+import { localStack } from './tests/integration/local-stack'
 
 const PORT = 4173
-// PLAYWRIGHT_BASE_URL points at a Vercel preview deploy in later steps; locally
-// and in CI step 1 it runs the dev server with placeholder PUBLIC values.
+// PLAYWRIGHT_BASE_URL points at a deployed preview. Otherwise the dev server runs
+// against the LOCAL Supabase stack (`pnpm db:start`), whose public URL and key are
+// read from `supabase status` at run time, never committed.
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${PORT}`
+const stack = process.env.PLAYWRIGHT_BASE_URL ? null : localStack()
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -12,16 +15,15 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: process.env.PLAYWRIGHT_BASE_URL
+  webServer: !stack
     ? undefined
     : {
         command: `pnpm exec vite --port ${PORT} --strictPort`,
         url: baseURL,
         reuseExistingServer: !process.env.CI,
         env: {
-          VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
-          // Deliberately not key-shaped, so secret scanners have nothing to flag.
-          VITE_SUPABASE_PUBLISHABLE_KEY: 'e2e-placeholder-not-a-key',
+          VITE_SUPABASE_URL: stack.url,
+          VITE_SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
         },
       },
 })
