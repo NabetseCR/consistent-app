@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { BucketKind, CategoryKind, StarterPlan } from '../domain/starter-plan'
+import { check, personalBook } from './db'
 
 export type Bucket = { id: string; name: string; kind: BucketKind; target_pct: number; sort_order: number }
 export type Category = {
@@ -21,17 +22,10 @@ export type CatalogRepo = {
   updateBucket(id: string, patch: { name?: string; target_pct?: number }): Promise<void>
 }
 
-/** Turns Postgres errors into messages the owner can act on. */
-function check<T>({ data, error }: { data: T | null; error: { code?: string; message: string } | null }): T {
-  if (!error) return data as T
-  if (error.code === '23505') throw new Error('That name is already used. Pick another one.')
-  throw new Error('Could not save. Try again.')
-}
-
 export function createCatalogRepo(db: SupabaseClient): CatalogRepo {
   return {
     async load() {
-      const book = check<{ id: string }>(await db.from('books').select('id').eq('kind', 'personal').single())
+      const book = await personalBook(db)
       const [buckets, categories] = await Promise.all([
         db.from('buckets').select('id, name, kind, target_pct, sort_order').eq('book_id', book.id).order('sort_order'),
         db
