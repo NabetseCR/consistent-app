@@ -1,0 +1,136 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import type { BudgetRepo, BudgetRow } from '../data/budget-repo'
+import type { CatalogRepo } from '../data/catalog-repo'
+import { shiftMonth } from '../domain/ledger'
+import { BudgetPage } from './BudgetPage'
+
+const unused = async () => {
+  throw new Error('not used here')
+}
+const cents = (a: string) => BigInt(a.includes('.') ? a.replace('.', '') : `${a}00`)
+const money = (c: bigint) => {
+  const s = (c < 0n ? -c : c).toString().padStart(3, '0')
+  return `${c < 0n ? '-' : ''}${s.slice(0, -2)}.${s.slice(-2)}`
+}
+
+/** Mirrors budget_vs_actual, including its shape: a missing side is coalesce(x, 0), so '0', not '0.00'. */
+function fakes(spent: Record<string, Record<string, string>> = {}, plans: Record<string, Record<string, string>> = {}) {
+  const budget: BudgetRepo = {
+    loadMonth: async (month) => {
+      const plan = plans[month]
+      const ids = new Set([...Object.keys(plan ?? {}), ...Object.keys(spent[month] ?? {})])
+      const rows: BudgetRow[] = [...ids].map((id) => {
+        const p = plan?.[id] ?? '0'
+        const s = spent[month]?.[id] ?? '0'
+        return { category_id: id, planned: p, spent: s, remaining: money(cents(p) - cents(s)) }
+      })
+      const previous = plans[shiftMonth(month, -1)]
+      return {
+        bookId: 'book-1', baseCurrency: 'USD', budgetId: plan ? `b-${month}` : null, rows, summary: null,
+        previousHasPlan: !!previous && Object.keys(previous).length > 0,
+      }
+    },
+    startPlan: async (_book, month, copy) => {
+      plans[month] = copy ? { ...plans[shiftMonth(month, -1)] } : {}
+    },
+    setPlanned: async (_book, budgetId, category, planned) => {
+      const month = budgetId.slice(2)
+      plans[month] = { ...plans[month], [category]: planned }
+    },
+  }
+  const catalog: CatalogRepo = {
+    load: async () => ({
+      bookId: 'book-1',
+      buckets: [
+        { id: 'needs', name: 'Needs', kind: 'needs', target_pct: 50, sort_order: 0 },
+        { id: 'wants', name: 'Wants', kind: 'wants', target_pct: 30, sort_order: 1 },
+      ],
+      categories: [
+        { id: 'food', bucket_id: 'needs', name: 'Food', kind: 'expense', archived_at: null, sort_order: 0 },
+        { id: 'gas', bucket_id: 'needs', name: 'Gas', kind: 'expense', archived_at: null, sort_order: 1 },
+        { id: 'gym', bucket_id: 'wants', name: 'Gym', kind: 'expense', archived_at: null, sort_order: 0 },
+        { id: 'old', bucket_id: 'wants', name: 'Old', kind: 'expense', archived_at: '2026-01-01', sort_order: 1 },
+        { id: 'salary', bucket_id: 'needs', name: 'Salary', kind: 'income', archived_at: null, sort_order: 9 },
+      ],
+    }),
+    applyStarterPlan: unused, addCategory: unused, updateCategory: unused, updateBucket: unused,
+  }
+  return { plans, repos: { repo: budget, catalog } }
+}
+
+function renderPage(f = fakes()) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BudgetPage {...f.repos} today="2026-12-13" />
+    </QueryClientProvider>,
+  )
+  return f
+}
+
+describe('BudgetPage', () => {
+  it("copies last month's plan into a month that has none", async () => {
+    const { plans } = renderPage(fakes({}, { '2026-11': { food: '300.00', gym: '45.00' } }))
+    expect(await screen.findByText('No plan for December 2026 yet.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: "Copy November 2026's plan" }))
+    expect(await screen.findByLabelText('Planned for Food')).toHaveValue('300.00')
+    expect(plans['2026-12']).toEqual({ food: '300.00', gym: '45.00' })
+  })
+
+  it('starts an empty plan listing active expense categories by bucket', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Start an empty plan' }))
+    const needs = await screen.findByRole('group', { name: 'Needs' })
+    expect(within(needs).getAllByRole('textbox').map((i) => i.getAttribute('aria-label'))).toEqual(['Planned for Food', 'Planned for Gas'])
+    expect(within(screen.getByRole('group', { name: 'Wants' })).getAllByRole('textbox')).toHaveLength(1)
+    expect(screen.queryByLabelText('Planned for Salary')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Planned for Old')).not.toBeInTheDocument()
+  })
+
+  it('saves a planned amount and shows spending against it', async () => {
+    const { plans } = renderPage(fakes({ '2026-12': { food: '120.00' } }, { '2026-12': {} }))
+    const input = await screen.findByLabelText('Planned for Food')
+    await userEvent.type(input, '300')
+    await userEvent.tab()
+    expect(await screen.findByText('$180.00 left')).toBeInTheDocument()
+    expect(plans['2026-12']).toEqual({ food: '300.00' })
+    expect(screen.getByRole('meter', { name: 'Food' })).toHaveAttribute('aria-valuetext', '$120.00 of $300.00')
+  })
+
+  it('rejects an invalid planned amount without saving', async () => {
+    const { plans } = renderPage(fakes({}, { '2026-12': {} }))
+    await userEvent.type(await screen.findByLabelText('Planned for Food'), '12.345')
+    await userEvent.tab()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Food: Use at most 2 decimals.')
+    expect(plans['2026-12']).toEqual({})
+  })
+
+  it('keeps categories with no plan and no spending quiet', async () => {
+    renderPage(fakes({}, { '2026-12': { gas: '20.00' } }))
+    await screen.findByLabelText('Planned for Gas')
+    expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Gas'])
+    expect(screen.queryByText(/\$0\.00 left/)).not.toBeInTheDocument()
+    expect(screen.getByText('No spending logged this month.')).toBeInTheDocument()
+  })
+
+  it('flags overspending with words, not only color', async () => {
+    renderPage(fakes({ '2026-12': { food: '350.00' } }, { '2026-12': { food: '300.00' } }))
+    expect(await screen.findByText('Over by $50.00')).toBeInTheDocument()
+  })
+
+  it('ranks where the money went, unplanned and archived categories included', async () => {
+    renderPage(fakes({ '2026-12': { food: '120.00', gas: '40.00', old: '300.50' } }, { '2026-12': { food: '300.00', gym: '45.00' } }))
+    const list = await screen.findByRole('list', { name: 'Spending by category' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Old$300.50', 'Food$120.00', 'Gas$40.00'])
+  })
+
+  it('moves between months', async () => {
+    renderPage(fakes({}, { '2026-12': {} }))
+    await screen.findByLabelText('Planned for Food')
+    await userEvent.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(await screen.findByText('No plan for November 2026 yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Copy/ })).not.toBeInTheDocument()
+  })
+})

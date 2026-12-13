@@ -73,3 +73,16 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/* Finance charts: one blue ramp (fill + lighter track) and the reserved critical red.
+   Steps from the validated dataviz reference palette; dark steps are selected, not flipped. */
+:root {
+  --viz-fill: #257de0;
+  --viz-track: #cce3fd;
+  --viz-over: #dc3c3d;
+}
+.dark {
+  --viz-fill: #338ced;
+  --viz-track: #0e3d7e;
+  --viz-over: #dc3c3d;
+}
