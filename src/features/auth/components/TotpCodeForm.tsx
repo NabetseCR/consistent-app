@@ -1,4 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 
 type Props = { onSubmit: (code: string) => Promise<void> }
 
@@ -27,20 +29,27 @@ export function TotpCodeForm({ onSubmit }: Props) {
   }
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)}>
-      <label htmlFor={inputId}>6-digit code</label>
-      <input
+    <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3">
+      <label htmlFor={inputId} className="text-sm font-medium">
+        6-digit code
+      </label>
+      <Input
         id={inputId}
         inputMode="numeric"
         autoComplete="one-time-code"
         maxLength={CODE_LENGTH}
         value={code}
         onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))}
+        className="h-12 text-center font-mono text-2xl tracking-[0.5em]"
       />
-      <button type="submit" disabled={code.length !== CODE_LENGTH || submitting}>
+      <Button type="submit" size="lg" className="w-full" disabled={code.length !== CODE_LENGTH || submitting}>
         Verify
-      </button>
-      {rejected && <p role="alert">That code was not accepted. Wait for a new code and try again.</p>}
+      </Button>
+      {rejected && (
+        <p role="alert" className="text-sm text-destructive">
+          That code was not accepted. Wait for a new code and try again.
+        </p>
+      )}
     </form>
   )
 }

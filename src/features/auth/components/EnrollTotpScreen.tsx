@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { TotpEnrollment } from '../auth-service'
+import { AuthHeading, AuthShell } from './AuthShell'
 import { TotpCodeForm } from './TotpCodeForm'
 
 type Props = {
@@ -22,18 +23,40 @@ export function EnrollTotpScreen({ startEnrollment, onVerify, title = 'Set up yo
     }
   }, [startEnrollment])
 
-  if (failed) return <p role="alert">Could not start authenticator setup. Reload to try again.</p>
-  if (!enrollment) return <p aria-busy="true">Preparing authenticator setup…</p>
+  if (failed) {
+    return (
+      <AuthShell>
+        <p role="alert">Could not start authenticator setup. Reload to try again.</p>
+      </AuthShell>
+    )
+  }
+  if (!enrollment) {
+    return (
+      <AuthShell>
+        <p aria-busy="true" className="text-white/70">
+          Preparing authenticator setup…
+        </p>
+      </AuthShell>
+    )
+  }
 
   return (
-    <main>
-      <h1>{title}</h1>
-      <p>Two-factor authentication is required. Scan this code with your authenticator app.</p>
-      <img src={enrollment.qrCodeDataUrl} alt="Authenticator QR code" width={200} height={200} />
-      <p>
-        Or enter this key manually: <code>{enrollment.secret}</code>
+    <AuthShell>
+      <AuthHeading title={title}>
+        Two-factor authentication is required. Scan this code with your authenticator app.
+      </AuthHeading>
+      {/* White plate: QR scanners need dark modules on a light background. */}
+      <img
+        src={enrollment.qrCodeDataUrl}
+        alt="Authenticator QR code"
+        width={200}
+        height={200}
+        className="self-center rounded-lg bg-white p-3"
+      />
+      <p className="text-sm text-white/70">
+        Or enter this key manually: <code className="break-all text-white">{enrollment.secret}</code>
       </p>
       <TotpCodeForm onSubmit={(code) => onVerify(enrollment.factorId, code)} />
-    </main>
+    </AuthShell>
   )
 }
