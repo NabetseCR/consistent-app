@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { check } from '@/lib/check'
 import { monthBounds } from '@/lib/month'
-import { timezoneToAdopt } from '../domain/timezone'
+import { adoptDeviceTimezone } from '@/lib/timezone'
 
 /** One study session. The reference is checked against the canon by the database. */
 export type StudyEntry = {
@@ -29,9 +29,7 @@ export function createStudyRepo(db: SupabaseClient): StudyRepo {
   return {
     async loadMonth(month, deviceTimezone) {
       // The streak's "today" is computed in profiles.timezone, so settle it first.
-      const profile = check<{ owner_id: string; timezone: string }>(await db.from('profiles').select('owner_id, timezone').single())
-      const adopt = timezoneToAdopt(profile.timezone, deviceTimezone)
-      if (adopt) check(await db.from('profiles').update({ timezone: adopt }).eq('owner_id', profile.owner_id))
+      await adoptDeviceTimezone(db, deviceTimezone)
 
       const { from, to } = monthBounds(month)
       const [entries, streak] = await Promise.all([

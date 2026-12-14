@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { DayCalendar } from '@/components/DayCalendar'
 import { MonthHeading } from '@/components/MonthHeading'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { monthLabel } from '@/lib/month'
 import type { StudyRepo } from '../data/study-repo'
-import { StudyCalendar } from './StudyCalendar'
 import { StudyForm } from './StudyForm'
 import { StudyList } from './StudyList'
 
@@ -44,7 +44,7 @@ export function StudyPage({
       </dl>
       <Card>
         <CardContent>
-          <StudyCalendar month={month} studied={new Set(entries.map((e) => e.studied_on))} today={streak.today} />
+          <DayCalendar caption="Study days" month={month} marked={new Set(entries.map((e) => e.studied_on))} today={streak.today} states={['studied', 'no study']} />
         </CardContent>
       </Card>
       <Card>
