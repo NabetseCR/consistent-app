@@ -15,6 +15,8 @@ import { AccountsSection } from '@/features/finances/setup/AccountsSection'
 import { RatesSection } from '@/features/finances/setup/RatesSection'
 import { SetupPage } from '@/features/finances/setup/SetupPage'
 import { TransactionsPage } from '@/features/finances/transactions/TransactionsPage'
+import { createStudyRepo } from '@/features/gospel/data/study-repo'
+import { StudyPage } from '@/features/gospel/study/StudyPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
 import { HomePage } from './HomePage'
@@ -27,6 +29,9 @@ export const financeScreens = [
   { path: 'goals', label: 'Goals' },
   { path: 'debts', label: 'Debts' },
 ] as const
+
+/** Gospel screens, in nav order. Plans and Journal join in the next PRs. */
+export const gospelScreens = [{ path: 'study', label: 'Study' }] as const
 
 /** Route tree for the data router. Mounted only once AuthGate has an aal2 session. */
 export function appRoutes(authService: AuthService): RouteObject[] {
@@ -68,6 +73,14 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             },
             { path: 'goals', element: <GoalsPage repo={createGoalsRepo(supabase)} /> },
             { path: 'debts', element: <DebtsPage repo={createDebtsRepo(supabase)} /> },
+          ],
+        },
+        {
+          path: 'gospel',
+          element: <AreaLayout title="Gospel" screens={gospelScreens} />,
+          children: [
+            { index: true, element: <Navigate to="study" replace /> },
+            { path: 'study', element: <StudyPage repo={createStudyRepo(supabase)} /> },
           ],
         },
         { path: '*', element: <p role="alert">Page not found.</p> },
