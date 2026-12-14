@@ -22,7 +22,7 @@ function fakeAuthService(initial: Assurance, overrides: Partial<AuthService> = {
       qrCodeDataUrl: 'data:image/svg+xml;utf-8,<svg/>',
       secret: 'JBSWY3DPEHPK3PXP',
     })),
-    getVerifiedTotpFactorId: vi.fn(async () => 'factor-verified'),
+    getVerifiedTotpFactorIds: vi.fn(async () => ['factor-verified']),
     verifyTotp: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
     ...overrides,
@@ -108,6 +108,59 @@ describe('AuthGate', () => {
 
     expect(service.verifyTotp).toHaveBeenCalledWith('factor-verified', '654321')
     expect(service.startTotpEnrollment).not.toHaveBeenCalled()
+  })
+
+  it('accepts a code from the backup authenticator on the first try', async () => {
+    // Prod bug: with two verified factors the gate only tried the first one,
+    // so a code from the other authenticator was rejected once, then accepted.
+    let ready = false
+    const { service } = fakeAuthService(NEEDS_CHALLENGE, {
+      getVerifiedTotpFactorIds: vi.fn(async () => ['factor-main', 'factor-backup']),
+      getAssurance: vi.fn(async () => (ready ? READY : NEEDS_CHALLENGE)),
+      verifyTotp: vi.fn(async (factorId: string) => {
+        if (factorId !== 'factor-backup') throw new Error('Invalid TOTP code entered')
+        ready = true
+      }),
+    })
+    renderGate(service)
+
+    await userEvent.type(await screen.findByLabelText(/6-digit code/i), '246810')
+    await userEvent.click(screen.getByRole('button', { name: /verify/i }))
+
+    expect(await screen.findByText('secret app content')).toBeInTheDocument()
+    expect(service.verifyTotp).toHaveBeenNthCalledWith(1, 'factor-main', '246810')
+    expect(service.verifyTotp).toHaveBeenNthCalledWith(2, 'factor-backup', '246810')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('stops at the first authenticator that accepts the code', async () => {
+    const { service } = fakeAuthService(NEEDS_CHALLENGE, {
+      getVerifiedTotpFactorIds: vi.fn(async () => ['factor-main', 'factor-backup']),
+    })
+    renderGate(service)
+
+    await userEvent.type(await screen.findByLabelText(/6-digit code/i), '135791')
+    await userEvent.click(screen.getByRole('button', { name: /verify/i }))
+
+    await waitFor(() => expect(service.verifyTotp).toHaveBeenCalledWith('factor-main', '135791'))
+    expect(service.verifyTotp).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects the code when no authenticator accepts it', async () => {
+    const { service } = fakeAuthService(NEEDS_CHALLENGE, {
+      getVerifiedTotpFactorIds: vi.fn(async () => ['factor-main', 'factor-backup']),
+      verifyTotp: vi.fn(async () => {
+        throw new Error('Invalid TOTP code entered')
+      }),
+    })
+    renderGate(service)
+
+    await userEvent.type(await screen.findByLabelText(/6-digit code/i), '000000')
+    await userEvent.click(screen.getByRole('button', { name: /verify/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/code was not accepted/i)
+    expect(service.verifyTotp).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('secret app content')).not.toBeInTheDocument()
   })
 
   it('keeps verify disabled until exactly 6 digits are entered', async () => {
