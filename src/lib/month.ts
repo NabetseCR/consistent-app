@@ -16,3 +16,14 @@ export function monthBounds(month: string) {
 /** "December 2026" in the browser's locale. UTC so the month never shifts with the device's zone. */
 export const monthLabel = (month: string) =>
   new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
+
+/** A month as Sunday-first weeks of ISO dates, padded with null, for calendar views. */
+export function monthGrid(month: string): (string | null)[][] {
+  const [y = 0, m = 1] = month.split('-').map(Number)
+  const first = new Date(Date.UTC(y, m - 1, 1))
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const cells: (string | null)[] = Array.from({ length: first.getUTCDay() }, () => null)
+  for (let d = 1; d <= days; d++) cells.push(`${month}-${pad(d)}`)
+  while (cells.length % 7) cells.push(null)
+  return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7))
+}
