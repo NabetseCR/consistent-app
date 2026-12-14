@@ -20,6 +20,25 @@ type Props = {
  * RESTRICTIVE policy requiring an aal2 JWT, so bypassing this component in
  * DevTools gets an attacker zero rows.
  */
+/**
+ * The owner may have more than one verified authenticator (main + backup), and
+ * the code alone can't say which one produced it. Try each until one accepts;
+ * the server's MFA rate limits still apply to every attempt.
+ */
+async function verifyWithAnyFactor(authService: AuthService, code: string) {
+  const factorIds = await authService.getVerifiedTotpFactorIds()
+  let lastError: unknown = new Error('No verified authenticator found')
+  for (const factorId of factorIds) {
+    try {
+      await authService.verifyTotp(factorId, code)
+      return
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError
+}
+
 export function AuthGate({ authService, children, redirectError = null }: Props) {
   const { state, refresh } = useAuthStep(authService)
   // Stable identity: EnrollTotpScreen starts a new enrollment whenever this changes.
@@ -59,9 +78,7 @@ export function AuthGate({ authService, children, redirectError = null }: Props)
       return (
         <ChallengeTotpScreen
           onVerify={async (code) => {
-            const factorId = await authService.getVerifiedTotpFactorId()
-            if (!factorId) throw new Error('No verified authenticator found')
-            await authService.verifyTotp(factorId, code)
+            await verifyWithAnyFactor(authService, code)
             await refresh()
           }}
         />

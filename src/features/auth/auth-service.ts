@@ -21,7 +21,8 @@ export interface AuthService {
   onChange(callback: () => void): () => void
   signInWithGoogle(): Promise<void>
   startTotpEnrollment(friendlyName?: string): Promise<TotpEnrollment>
-  getVerifiedTotpFactorId(): Promise<string | null>
+  /** Every verified TOTP factor (e.g. the main authenticator and a backup). */
+  getVerifiedTotpFactorIds(): Promise<string[]>
   verifyTotp(factorId: string, code: string): Promise<void>
   signOut(): Promise<void>
 }
@@ -77,10 +78,10 @@ export function createSupabaseAuthService(client: SupabaseClient): AuthService {
       return { factorId: data.id, qrCodeDataUrl: data.totp.qr_code, secret: data.totp.secret }
     },
 
-    async getVerifiedTotpFactorId() {
+    async getVerifiedTotpFactorIds() {
       const { data, error } = await client.auth.mfa.listFactors()
       if (error) throw error
-      return data.totp[0]?.id ?? null
+      return data.totp.map((f) => f.id)
     },
 
     async verifyTotp(factorId, code) {
