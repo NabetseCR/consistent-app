@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import './index.css'
+import { AppUpdate } from './features/app-update/AppUpdate'
 import { createSupabaseAuthService } from './features/auth/auth-service'
 import { readRedirectError } from './features/auth/redirect-error'
 import { supabase } from './lib/supabase'
@@ -27,6 +28,8 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <App authService={authService} redirectError={redirectError?.message ?? null} />
+      {/* Outside the auth gate: a new version is offered on the sign-in screen too. */}
+      <AppUpdate />
     </QueryClientProvider>
   </StrictMode>,
 )
