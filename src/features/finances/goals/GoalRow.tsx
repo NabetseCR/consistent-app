@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import type { Goal } from '../data/goals-repo'
 import { amountErrors } from '../amount-errors'
 import { formatMoney, parseAmount, shareOf } from '../domain/money'
-import { Meter } from '../Meter'
+import { Meter } from '@/components/Meter'
 import { monthLabel } from '@/lib/month'
 
 type Props = { goal: Goal; onWithdraw: (amount: string) => Promise<void>; onArchive: () => Promise<void> }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Debt, DebtKind } from '../data/debts-repo'
 import { compareAmounts, formatMoney, shareOf } from '../domain/money'
-import { Meter } from '../Meter'
+import { Meter } from '@/components/Meter'
 
 export const debtKindLabel: Record<DebtKind, string> = { loan: 'Loan', installment: 'Installment plan', card: 'Card' }
 
