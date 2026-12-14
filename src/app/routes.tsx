@@ -15,8 +15,10 @@ import { AccountsSection } from '@/features/finances/setup/AccountsSection'
 import { RatesSection } from '@/features/finances/setup/RatesSection'
 import { SetupPage } from '@/features/finances/setup/SetupPage'
 import { TransactionsPage } from '@/features/finances/transactions/TransactionsPage'
+import { createJournalRepo } from '@/features/gospel/data/journal-repo'
 import { createPlansRepo } from '@/features/gospel/data/plans-repo'
 import { createStudyRepo } from '@/features/gospel/data/study-repo'
+import { JournalPage } from '@/features/gospel/journal/JournalPage'
 import { PlansPage } from '@/features/gospel/plans/PlansPage'
 import { StudyPage } from '@/features/gospel/study/StudyPage'
 import { supabase } from '@/lib/supabase'
@@ -36,6 +38,7 @@ export const financeScreens = [
 export const gospelScreens = [
   { path: 'study', label: 'Study' },
   { path: 'plans', label: 'Plans' },
+  { path: 'journal', label: 'Journal' },
 ] as const
 
 /** Route tree for the data router. Mounted only once AuthGate has an aal2 session. */
@@ -87,6 +90,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             { index: true, element: <Navigate to="study" replace /> },
             { path: 'study', element: <StudyPage repo={createStudyRepo(supabase)} /> },
             { path: 'plans', element: <PlansPage repo={createPlansRepo(supabase)} /> },
+            { path: 'journal', element: <JournalPage repo={createJournalRepo(supabase)} /> },
           ],
         },
         { path: '*', element: <p role="alert">Page not found.</p> },

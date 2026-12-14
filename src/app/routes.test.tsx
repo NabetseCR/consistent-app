@@ -53,6 +53,13 @@ describe('app routes', () => {
     expect(router.state.location.pathname).toBe('/gospel/plans')
   })
 
+  it('opens the Gospel journal', async () => {
+    const router = renderAt('/gospel/plans')
+    await userEvent.click(await screen.findByRole('link', { name: 'Journal' }))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Journal' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/gospel/journal')
+  })
+
   it('shows not found for unknown paths', async () => {
     renderAt('/nope')
     expect(await screen.findByRole('alert')).toHaveTextContent('Page not found.')
