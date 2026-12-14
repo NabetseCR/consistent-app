@@ -4,7 +4,7 @@ import type { BucketShare, BudgetRow } from '../data/budget-repo'
 import type { Bucket, Category } from '../data/catalog-repo'
 import { amountErrors } from '../amount-errors'
 import { compareAmounts, formatMoney, parseAmount, shareOf } from '../domain/money'
-import { Meter } from '../Meter'
+import { Meter } from '@/components/Meter'
 
 type Props = {
   buckets: Bucket[]
