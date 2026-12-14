@@ -30,9 +30,9 @@ test('owner passes the TOTP gate, walks the finance screens and signs out', asyn
   }
 
   await page.getByRole('button', { name: /sign out/i }).click()
-  await expect(page.getByRole('button', { name: /sign in with google/i })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
 
   // The session is gone, not just hidden: a reload stays signed out.
   await page.reload()
-  await expect(page.getByRole('button', { name: /sign in with google/i })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
 })

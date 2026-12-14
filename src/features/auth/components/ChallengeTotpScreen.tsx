@@ -1,12 +1,13 @@
+import { AuthHeading, AuthShell } from './AuthShell'
 import { TotpCodeForm } from './TotpCodeForm'
 
 type Props = { onVerify: (code: string) => Promise<void> }
 
 export function ChallengeTotpScreen({ onVerify }: Props) {
   return (
-    <main>
-      <h1>Enter your authenticator code</h1>
+    <AuthShell>
+      <AuthHeading title="Enter your authenticator code">Open your authenticator app and enter the 6 digits.</AuthHeading>
       <TotpCodeForm onSubmit={onVerify} />
-    </main>
+    </AuthShell>
   )
 }

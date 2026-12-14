@@ -1,5 +1,7 @@
 import { useCallback, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import type { AuthService } from './auth-service'
+import { AuthShell } from './components/AuthShell'
 import { ChallengeTotpScreen } from './components/ChallengeTotpScreen'
 import { EnrollTotpScreen } from './components/EnrollTotpScreen'
 import { SignInScreen } from './components/SignInScreen'
@@ -44,15 +46,25 @@ export function AuthGate({ authService, children, redirectError = null }: Props)
   // Stable identity: EnrollTotpScreen starts a new enrollment whenever this changes.
   const startEnrollment = useCallback(() => authService.startTotpEnrollment(), [authService])
 
-  if (state.status === 'loading') return <p aria-busy="true">Loading…</p>
+  if (state.status === 'loading') {
+    return (
+      <AuthShell>
+        <p aria-busy="true" className="text-white/70">
+          Loading…
+        </p>
+      </AuthShell>
+    )
+  }
   if (state.status === 'error') {
     return (
-      <div role="alert">
-        <p>Could not check your session.</p>
-        <button type="button" onClick={() => void refresh()}>
-          Try again
-        </button>
-      </div>
+      <AuthShell>
+        <div role="alert" className="flex flex-col gap-3">
+          <p>Could not check your session.</p>
+          <Button variant="outline" onClick={() => void refresh()}>
+            Try again
+          </Button>
+        </div>
+      </AuthShell>
     )
   }
 

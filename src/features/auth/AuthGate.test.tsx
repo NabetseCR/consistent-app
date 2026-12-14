@@ -51,7 +51,7 @@ describe('AuthGate', () => {
     const { service } = fakeAuthService(SIGNED_OUT)
     renderGate(service)
 
-    await userEvent.click(await screen.findByRole('button', { name: /sign in with google/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }))
 
     expect(service.signInWithGoogle).toHaveBeenCalledOnce()
     expect(screen.queryByText('secret app content')).not.toBeInTheDocument()
@@ -66,7 +66,7 @@ describe('AuthGate', () => {
     )
 
     expect(await screen.findByRole('alert')).toHaveTextContent("This Google account isn't allowed.")
-    expect(screen.getByRole('button', { name: /sign in with google/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument()
   })
 
   it('clears the redirect error once the user tries again', async () => {
@@ -77,7 +77,7 @@ describe('AuthGate', () => {
       </AuthGate>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: /sign in with google/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }))
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -205,7 +205,7 @@ describe('AuthGate', () => {
     setAssurance(SIGNED_OUT)
 
     await waitFor(() => expect(screen.queryByText('secret app content')).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: /sign in with google/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument()
   })
 
   it('unsubscribes from auth changes on unmount', async () => {

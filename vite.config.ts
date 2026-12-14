@@ -50,7 +50,7 @@ export default defineConfig(({ mode }) => {
           short_name: 'Consistent',
           description: 'Personal life tracker',
           theme_color: '#0f172a',
-          background_color: '#ffffff',
+          background_color: '#000000',
           display: 'standalone',
           start_url: '/',
           scope: '/',
