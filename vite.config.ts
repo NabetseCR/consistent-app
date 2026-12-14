@@ -41,8 +41,9 @@ export default defineConfig(({ mode }) => {
       cspMetaPlugin(supabaseUrl),
       VitePWA({
         registerType: 'prompt',
-        // External registerSW.js (not inline) so script-src stays 'self'.
-        injectRegister: 'script',
+        // Registered from the bundle by AppUpdate (virtual:pwa-register/react),
+        // so there is no inline script and script-src stays 'self'.
+        injectRegister: false,
         includeAssets: ['favicon.svg'],
         manifest: {
           name: 'ConsistentApp',
