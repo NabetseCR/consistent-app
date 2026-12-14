@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { BucketShare, BudgetRepo, BudgetRow } from '../data/budget-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
-import { shiftMonth } from '../domain/ledger'
+import { shiftMonth } from '@/lib/month'
 import { BudgetPage } from './BudgetPage'
 
 const unused = async () => {

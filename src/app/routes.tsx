@@ -9,7 +9,7 @@ import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
 import { createRatesRepo } from '@/features/finances/data/rates-repo'
 import { createTransactionsRepo } from '@/features/finances/data/transactions-repo'
 import { DebtsPage } from '@/features/finances/debts/DebtsPage'
-import { FinancesLayout } from '@/features/finances/FinancesLayout'
+import { AreaLayout } from '@/components/AreaLayout'
 import { GoalsPage } from '@/features/finances/goals/GoalsPage'
 import { AccountsSection } from '@/features/finances/setup/AccountsSection'
 import { RatesSection } from '@/features/finances/setup/RatesSection'
@@ -37,7 +37,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
         { index: true, element: <HomePage authService={authService} /> },
         {
           path: 'finances',
-          element: <FinancesLayout screens={financeScreens} />,
+          element: <AreaLayout title="Finances" screens={financeScreens} />,
           children: [
             { index: true, element: <Navigate to="transactions" replace /> },
             {

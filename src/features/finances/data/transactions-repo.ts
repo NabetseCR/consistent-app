@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { monthBounds } from '../domain/ledger'
+import { monthBounds } from '@/lib/month'
 import { check, personalBook } from './db'
 
 export type TxKind = 'income' | 'expense'
