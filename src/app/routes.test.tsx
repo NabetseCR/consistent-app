@@ -82,6 +82,13 @@ describe('app routes', () => {
     expect(router.state.location.pathname).toBe('/health/care')
   })
 
+  it('opens the dental screen from the Health tabs', async () => {
+    const router = renderAt('/health/care')
+    await userEvent.click(await screen.findByRole('link', { name: 'Dental' }))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Dental' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/health/dental')
+  })
+
   it('shows not found for unknown paths', async () => {
     renderAt('/nope')
     expect(await screen.findByRole('alert')).toHaveTextContent('Page not found.')
