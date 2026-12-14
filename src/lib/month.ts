@@ -27,3 +27,18 @@ export function monthGrid(month: string): (string | null)[][] {
   while (cells.length % 7) cells.push(null)
   return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7))
 }
+
+const utcDate = (iso: string) => {
+  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d))
+}
+
+/** 2026-12-27 + 7 → 2027-01-03. UTC math, so no device zone or DST can shift it. */
+export function addDays(iso: string, days: number): string {
+  const date = utcDate(iso)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+/** The Sunday that starts the week of a date (weeks start on Sunday across the app). */
+export const weekStart = (iso: string) => addDays(iso, -utcDate(iso).getUTCDay())
