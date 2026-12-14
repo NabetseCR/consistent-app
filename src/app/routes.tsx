@@ -23,9 +23,11 @@ import { PlansPage } from '@/features/gospel/plans/PlansPage'
 import { StudyPage } from '@/features/gospel/study/StudyPage'
 import { CarePage } from '@/features/health/care/CarePage'
 import { createAppointmentsRepo } from '@/features/health/data/appointments-repo'
+import { createDentalRepo } from '@/features/health/data/dental-repo'
 import { createExerciseRepo } from '@/features/health/data/exercise-repo'
 import { createHabitsRepo } from '@/features/health/data/habits-repo'
 import { createMedicationsRepo } from '@/features/health/data/medications-repo'
+import { DentalPage } from '@/features/health/dental/DentalPage'
 import { ExercisePage } from '@/features/health/exercise/ExercisePage'
 import { HabitsPage } from '@/features/health/habits/HabitsPage'
 import { supabase } from '@/lib/supabase'
@@ -53,6 +55,7 @@ export const healthScreens = [
   { path: 'habits', label: 'Habits' },
   { path: 'exercise', label: 'Exercise' },
   { path: 'care', label: 'Care' },
+  { path: 'dental', label: 'Dental' },
 ] as const
 
 const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -107,6 +110,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             { path: 'habits', element: <HabitsPage repo={createHabitsRepo(supabase, deviceTimezone())} /> },
             { path: 'exercise', element: <ExercisePage repo={createExerciseRepo(supabase)} /> },
             { path: 'care', element: <CarePage medications={createMedicationsRepo(supabase)} appointments={createAppointmentsRepo(supabase)} /> },
+            { path: 'dental', element: <DentalPage repo={createDentalRepo(supabase)} /> },
           ],
         },
         {
