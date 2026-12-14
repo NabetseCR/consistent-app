@@ -8,7 +8,7 @@ import type { Debt, DebtsRepo } from '../data/debts-repo'
 import type { Goal, GoalsRepo } from '../data/goals-repo'
 import type { RatesRepo } from '../data/rates-repo'
 import type { Transaction, TransactionsRepo } from '../data/transactions-repo'
-import { monthBounds } from '../domain/ledger'
+import { monthBounds } from '@/lib/month'
 import { toBase } from '../domain/money'
 import { TransactionsPage } from './TransactionsPage'
 

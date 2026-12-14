@@ -1,10 +1,7 @@
 import { Button } from '@/components/ui/button'
-import { shiftMonth } from './domain/ledger'
+import { monthLabel, shiftMonth } from '@/lib/month'
 
-export const monthLabel = (month: string) =>
-  new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
-
-/** Screen title plus the ‹ month › switcher shared by month-based finance screens. */
+/** Screen title plus the ‹ month › switcher shared by month-based screens. */
 export function MonthHeading({ title, month, onChange }: { title: string; month: string; onChange: (month: string) => void }) {
   return (
     <div className="flex items-center gap-2">

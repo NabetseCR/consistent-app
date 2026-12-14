@@ -5,7 +5,7 @@ import type { Goal } from '../data/goals-repo'
 import { amountErrors } from '../amount-errors'
 import { formatMoney, parseAmount, shareOf } from '../domain/money'
 import { Meter } from '../Meter'
-import { monthLabel } from '../MonthHeading'
+import { monthLabel } from '@/lib/month'
 
 type Props = { goal: Goal; onWithdraw: (amount: string) => Promise<void>; onArchive: () => Promise<void> }
 
