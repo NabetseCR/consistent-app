@@ -68,6 +68,13 @@ describe('app routes', () => {
     expect(screen.getByRole('navigation', { name: 'Health' })).toBeInTheDocument()
   })
 
+  it('opens the exercise screen from the Health tabs', async () => {
+    const router = renderAt('/health/habits')
+    await userEvent.click(await screen.findByRole('link', { name: 'Exercise' }))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Exercise' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/health/exercise')
+  })
+
   it('shows not found for unknown paths', async () => {
     renderAt('/nope')
     expect(await screen.findByRole('alert')).toHaveTextContent('Page not found.')

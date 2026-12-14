@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { monthBounds, monthGrid, shiftMonth } from './month'
+import { addDays, monthBounds, monthGrid, shiftMonth, weekStart } from './month'
 
 describe('months', () => {
   it('gives a half-open date range for a month', () => {
@@ -25,5 +25,18 @@ describe('monthGrid', () => {
   it('handles leap years and months starting on Sunday', () => {
     expect(monthGrid('2028-02').flat().filter(Boolean)).toHaveLength(29)
     expect(monthGrid('2026-02')[0]?.[0]).toBe('2026-02-01') // 1 February 2026 is a Sunday
+  })
+})
+
+describe('weeks', () => {
+  it('finds the Sunday that starts a date\'s week', () => {
+    expect(weekStart('2026-12-12')).toBe('2026-12-06') // Saturday
+    expect(weekStart('2026-12-13')).toBe('2026-12-13') // Sunday
+    expect(weekStart('2027-01-02')).toBe('2026-12-27') // across the year
+  })
+
+  it('adds days across month and year ends', () => {
+    expect(addDays('2026-12-27', 7)).toBe('2027-01-03')
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
   })
 })

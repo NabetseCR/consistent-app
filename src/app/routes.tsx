@@ -21,7 +21,9 @@ import { createStudyRepo } from '@/features/gospel/data/study-repo'
 import { JournalPage } from '@/features/gospel/journal/JournalPage'
 import { PlansPage } from '@/features/gospel/plans/PlansPage'
 import { StudyPage } from '@/features/gospel/study/StudyPage'
+import { createExerciseRepo } from '@/features/health/data/exercise-repo'
 import { createHabitsRepo } from '@/features/health/data/habits-repo'
+import { ExercisePage } from '@/features/health/exercise/ExercisePage'
 import { HabitsPage } from '@/features/health/habits/HabitsPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
@@ -44,7 +46,10 @@ export const gospelScreens = [
 ] as const
 
 /** Health screens, in nav order. */
-export const healthScreens = [{ path: 'habits', label: 'Habits' }] as const
+export const healthScreens = [
+  { path: 'habits', label: 'Habits' },
+  { path: 'exercise', label: 'Exercise' },
+] as const
 
 const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -96,6 +101,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
           children: [
             { index: true, element: <Navigate to="habits" replace /> },
             { path: 'habits', element: <HabitsPage repo={createHabitsRepo(supabase, deviceTimezone())} /> },
+            { path: 'exercise', element: <ExercisePage repo={createExerciseRepo(supabase)} /> },
           ],
         },
         {
