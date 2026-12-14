@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 const navItems = [
   { to: '/', label: 'Home', end: true },
   { to: '/finances', label: 'Finances', end: false },
+  { to: '/health', label: 'Health', end: false },
   { to: '/gospel', label: 'Gospel', end: false },
 ]
 
