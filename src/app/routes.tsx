@@ -21,6 +21,8 @@ import { createStudyRepo } from '@/features/gospel/data/study-repo'
 import { JournalPage } from '@/features/gospel/journal/JournalPage'
 import { PlansPage } from '@/features/gospel/plans/PlansPage'
 import { StudyPage } from '@/features/gospel/study/StudyPage'
+import { createHabitsRepo } from '@/features/health/data/habits-repo'
+import { HabitsPage } from '@/features/health/habits/HabitsPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
 import { HomePage } from './HomePage'
@@ -40,6 +42,11 @@ export const gospelScreens = [
   { path: 'plans', label: 'Plans' },
   { path: 'journal', label: 'Journal' },
 ] as const
+
+/** Health screens, in nav order. */
+export const healthScreens = [{ path: 'habits', label: 'Habits' }] as const
+
+const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** Route tree for the data router. Mounted only once AuthGate has an aal2 session. */
 export function appRoutes(authService: AuthService): RouteObject[] {
@@ -81,6 +88,14 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             },
             { path: 'goals', element: <GoalsPage repo={createGoalsRepo(supabase)} /> },
             { path: 'debts', element: <DebtsPage repo={createDebtsRepo(supabase)} /> },
+          ],
+        },
+        {
+          path: 'health',
+          element: <AreaLayout title="Health" screens={healthScreens} />,
+          children: [
+            { index: true, element: <Navigate to="habits" replace /> },
+            { path: 'habits', element: <HabitsPage repo={createHabitsRepo(supabase, deviceTimezone())} /> },
           ],
         },
         {
