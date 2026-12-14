@@ -22,6 +22,7 @@ import { JournalPage } from '@/features/gospel/journal/JournalPage'
 import { PlansPage } from '@/features/gospel/plans/PlansPage'
 import { StudyPage } from '@/features/gospel/study/StudyPage'
 import { CarePage } from '@/features/health/care/CarePage'
+import { createAppointmentsRepo } from '@/features/health/data/appointments-repo'
 import { createExerciseRepo } from '@/features/health/data/exercise-repo'
 import { createHabitsRepo } from '@/features/health/data/habits-repo'
 import { createMedicationsRepo } from '@/features/health/data/medications-repo'
@@ -105,7 +106,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             { index: true, element: <Navigate to="habits" replace /> },
             { path: 'habits', element: <HabitsPage repo={createHabitsRepo(supabase, deviceTimezone())} /> },
             { path: 'exercise', element: <ExercisePage repo={createExerciseRepo(supabase)} /> },
-            { path: 'care', element: <CarePage medications={createMedicationsRepo(supabase)} /> },
+            { path: 'care', element: <CarePage medications={createMedicationsRepo(supabase)} appointments={createAppointmentsRepo(supabase)} /> },
           ],
         },
         {
