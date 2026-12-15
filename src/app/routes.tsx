@@ -39,7 +39,9 @@ import { TripsPage } from '@/features/trips/list/TripsPage'
 import { TripPage } from '@/features/trips/trip/TripPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
+import { GospelCard } from '@/features/dashboard/GospelCard'
 import { MoneyCard } from '@/features/dashboard/MoneyCard'
+import { TripCard } from '@/features/dashboard/TripCard'
 import { TodayCard } from '@/features/dashboard/TodayCard'
 import { HomePage } from './HomePage'
 
@@ -97,6 +99,8 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                 habits={createHabitsRepo(supabase, deviceTimezone())}
               />
               <MoneyCard budget={createBudgetRepo(supabase)} catalog={createCatalogRepo(supabase)} />
+              <GospelCard study={createStudyRepo(supabase)} plans={createPlansRepo(supabase)} />
+              <TripCard trips={tripsRepo()} />
             </HomePage>
           ),
         },
