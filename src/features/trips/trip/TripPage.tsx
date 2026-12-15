@@ -3,18 +3,20 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { tripKeys } from '../data/query-keys'
+import type { BookingsRepo } from '../data/bookings-repo'
 import type { PackingRepo } from '../data/packing-repo'
 import type { TripsRepo } from '../data/trips-repo'
 import { countdownText, dateRange } from '../domain/trip-dates'
 import { StatusBadge } from '../StatusBadge'
+import { BookingsSection } from './BookingsSection'
 import { BudgetSection } from './BudgetSection'
 import { ItinerarySection } from './ItinerarySection'
 import { PackingSection } from './PackingSection'
 
 /** Container for one trip: header, confirm/delete, and its sections. */
-type Props = { repo: TripsRepo; packing: PackingRepo; tripId: string }
+type Props = { repo: TripsRepo; packing: PackingRepo; bookings: BookingsRepo; tripId: string }
 
-export function TripPage({ repo, packing, tripId }: Props) {
+export function TripPage({ repo, packing, bookings, tripId }: Props) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
@@ -97,6 +99,7 @@ export function TripPage({ repo, packing, tripId }: Props) {
           await refresh()
         }}
       />
+      <BookingsSection repo={bookings} bookId={bookId} tripId={tripId} />
       <PackingSection repo={packing} bookId={bookId} tripId={tripId} />
     </div>
   )
