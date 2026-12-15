@@ -5,7 +5,7 @@ import type { Account } from '../data/accounts-repo'
 import type { Category } from '../data/catalog-repo'
 import type { FxRate } from '../data/rates-repo'
 import type { NewTransaction, TxKind } from '../data/transactions-repo'
-import { supportedCurrencies } from '../domain/currencies'
+import { currencyChoices } from '../domain/currencies'
 import { rateFor } from '../domain/ledger'
 import { invertRate, parseAmount } from '../domain/money'
 import { amountErrors } from '../amount-errors'
@@ -110,7 +110,7 @@ export function TransactionForm({ options, today, onSubmit }: {
           <span className="text-muted-foreground text-sm">{account.currency} from {account.name}</span>
         ) : (
           <select aria-label="Currency" className={selectClass} {...form.register('currency')}>
-            {supportedCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}
+            {currencyChoices(options.base, options.rates).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         )}
         <Input aria-label="Date" type="date" className="h-8 w-40" {...form.register('occurred_on')} />

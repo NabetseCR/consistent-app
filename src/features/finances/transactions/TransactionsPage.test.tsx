@@ -86,6 +86,31 @@ async function renderPage(f = fakes()) {
 }
 
 describe('TransactionsPage', () => {
+  it('offers a currency once it has an exchange rate, and converts with it', async () => {
+    const f = fakes()
+    f.repos.rates = {
+      ...f.repos.rates,
+      load: async () => ({
+        bookId: 'book-1',
+        baseCurrency: 'USD',
+        rates: [
+          { id: 'r1', currency: 'CRC', rate_to_base: '0.001923', valid_from: '2026-12-01' },
+          { id: 'r2', currency: 'JPY', rate_to_base: '0.006667', valid_from: '2026-12-01' },
+        ],
+      }),
+    }
+    const { form, stored } = await renderPage(f)
+    const options = within(within(form).getByLabelText('Currency')).getAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual(['USD', 'CRC', 'PHP', 'JPY'])
+
+    await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
+    await userEvent.type(within(form).getByLabelText('Amount'), '3000')
+    await userEvent.selectOptions(within(form).getByLabelText('Currency'), 'JPY')
+    await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
+    expect(stored.at(-1)).toMatchObject({ currency: 'JPY', amount: '3000.00', fx_rate_to_base: '0.006667' })
+    expect(await within(screen.getByRole('list', { name: 'Transactions' })).findByText("¥3,000.00")).toBeInTheDocument()
+  })
+
   it('logs a CRC expense with the prefilled rate and shows it in base currency too', async () => {
     const { form, stored } = await renderPage()
     await userEvent.type(within(form).getByLabelText('Amount'), '25,000')

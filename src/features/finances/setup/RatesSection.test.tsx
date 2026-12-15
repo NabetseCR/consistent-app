@@ -29,7 +29,8 @@ async function renderSection(repo: RatesRepo) {
 }
 
 async function addRate(region: HTMLElement, currency: string, quote: string, date: string) {
-  await userEvent.selectOptions(within(region).getByLabelText('Rate currency'), currency)
+  await userEvent.clear(within(region).getByLabelText('Rate currency'))
+  await userEvent.type(within(region).getByLabelText('Rate currency'), currency)
   await userEvent.clear(within(region).getByLabelText('Rate'))
   await userEvent.type(within(region).getByLabelText('Rate'), quote)
   await userEvent.clear(within(region).getByLabelText('Valid from'))
@@ -38,11 +39,35 @@ async function addRate(region: HTMLElement, currency: string, quote: string, dat
 }
 
 describe('RatesSection', () => {
-  it('only offers currencies other than the base currency', async () => {
+  it('suggests real currency codes other than the home currency', async () => {
     const region = await renderSection(fakeRepo().repo)
-    const options = within(within(region).getByLabelText('Rate currency')).getAllByRole('option')
-    expect(options.map((o) => o.textContent)).toEqual(['CRC', 'PHP'])
+    const suggestions = [...document.querySelectorAll('#rate-currencies option')].map((o) => o.getAttribute('value'))
+    expect(suggestions).toEqual(expect.arrayContaining(['CRC', 'PHP', 'JPY', 'EUR']))
+    expect(suggestions).not.toContain('USD')
     expect(region).toHaveTextContent('1 USD =')
+  })
+
+  it('adds a rate for any currency, typed in any case', async () => {
+    const { repo, rates } = fakeRepo()
+    const region = await renderSection(repo)
+    await addRate(region, 'jpy', '150', '2026-12-15')
+    expect(rates[0]).toMatchObject({ currency: 'JPY', valid_from: '2026-12-15' })
+    // Stored as 1 JPY = 0.006667 USD (6 places), so the quote reads back as 149.99.
+    expect(await within(region).findByText('1 USD ≈ 149.99 JPY')).toBeInTheDocument()
+  })
+
+  it('rejects a code that is not a currency', async () => {
+    const { repo, rates } = fakeRepo()
+    const region = await renderSection(repo)
+    await addRate(region, 'ZZZ', '1', '2026-12-15')
+    expect(await within(region).findByRole('alert')).toHaveTextContent('Enter a currency code, like JPY or EUR.')
+    expect(rates).toEqual([])
+  })
+
+  it('rejects a rate for the home currency itself', async () => {
+    const region = await renderSection(fakeRepo().repo)
+    await addRate(region, 'USD', '1', '2026-12-15')
+    expect(await within(region).findByRole('alert')).toHaveTextContent('USD is your home currency. Pick another one.')
   })
 
   it('stores the inverted rate exactly and shows the quote back', async () => {

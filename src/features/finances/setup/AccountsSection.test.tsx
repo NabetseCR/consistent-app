@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Account, AccountsRepo } from '../data/accounts-repo'
+import type { RatesRepo } from '../data/rates-repo'
 import { AccountsSection } from './AccountsSection'
 
 function fakeRepo(): AccountsRepo {
@@ -19,10 +20,19 @@ function fakeRepo(): AccountsRepo {
   }
 }
 
-async function renderSection() {
+const ratesRepo = (currencies: string[] = []): RatesRepo => ({
+  load: async () => ({
+    bookId: 'book-1',
+    baseCurrency: 'USD',
+    rates: currencies.map((currency, i) => ({ id: `r${i}`, currency, rate_to_base: '0.01', valid_from: '2026-12-01' })),
+  }),
+  add: async () => {},
+})
+
+async function renderSection(rated: string[] = []) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AccountsSection repo={fakeRepo()} />
+      <AccountsSection repo={fakeRepo()} rates={ratesRepo(rated)} />
     </QueryClientProvider>,
   )
   await screen.findByLabelText('Account name') // loaded
@@ -46,10 +56,10 @@ describe('AccountsSection', () => {
     expect(within(region).getByText('Savings · CRC')).toBeInTheDocument()
   })
 
-  it('offers only the supported currencies', async () => {
-    const region = await renderSection()
+  it('offers the home and usual currencies, plus any with an exchange rate', async () => {
+    const region = await renderSection(['JPY'])
     const options = within(within(region).getByLabelText('Currency')).getAllByRole('option')
-    expect(options.map((o) => o.textContent)).toEqual(['USD', 'CRC', 'PHP'])
+    expect(options.map((o) => o.textContent)).toEqual(['USD', 'CRC', 'PHP', 'JPY'])
   })
 
   it('requires a name', async () => {

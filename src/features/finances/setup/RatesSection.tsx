@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -7,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { Input } from '@/components/ui/input'
 import type { FxRate, RatesRepo } from '../data/rates-repo'
 import { financeKeys } from '../data/query-keys'
-import { supportedCurrencies } from '../domain/currencies'
+import { allCurrencyCodes, isCurrencyCode } from '../domain/currencies'
 import { invertRate } from '../domain/money'
 
 const ratesKey = financeKeys.rates
@@ -57,25 +58,32 @@ export function RatesSection({ repo }: { repo: RatesRepo }) {
 
 const today = () => new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in local time
 
-const schema = z.object({
-  currency: z.enum(supportedCurrencies),
-  quote: z.string().trim().transform((quote, ctx) => {
-    try {
-      return invertRate(quote)
-    } catch {
-      ctx.addIssue({ code: 'custom', message: 'Enter a rate greater than 0, like 520 or 58.5.' })
-      return z.NEVER
-    }
-  }),
-  valid_from: z.iso.date('Pick a date.'),
-})
+const rateSchema = (base: string) =>
+  z.object({
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .refine(isCurrencyCode, 'Enter a currency code, like JPY or EUR.')
+      .refine((c) => c !== base, `${base} is your home currency. Pick another one.`),
+    quote: z.string().trim().transform((quote, ctx) => {
+      try {
+        return invertRate(quote)
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'Enter a rate greater than 0, like 520 or 58.5.' })
+        return z.NEVER
+      }
+    }),
+    valid_from: z.iso.date('Pick a date.'),
+  })
 
 function AddRateForm({ base, onAdd }: { base: string; onAdd: (input: Omit<FxRate, 'id'>) => Promise<void> }) {
-  const foreign = supportedCurrencies.filter((c) => c !== base)
-  const defaultValues: z.input<typeof schema> = { currency: foreign[0] ?? 'CRC', quote: '', valid_from: today() }
+  const schema = useMemo(() => rateSchema(base), [base])
+  const suggestions = useMemo(() => allCurrencyCodes.filter((c) => c !== base), [base])
+  const defaultValues: z.input<typeof schema> = { currency: '', quote: '', valid_from: today() }
   const form = useForm({ resolver: zodResolver(schema), defaultValues })
   const { errors, isSubmitting } = form.formState
-  const error = errors.quote?.message ?? errors.valid_from?.message ?? errors.root?.message
+  const error = errors.currency?.message ?? errors.quote?.message ?? errors.valid_from?.message ?? errors.root?.message
   const submit = form.handleSubmit(async ({ currency, quote, valid_from }) => {
     try {
       await onAdd({ currency, rate_to_base: quote, valid_from })
@@ -89,9 +97,20 @@ function AddRateForm({ base, onAdd }: { base: string; onAdd: (input: Omit<FxRate
     <form onSubmit={(e) => void submit(e)} className="flex flex-wrap items-center gap-2" noValidate>
       <span className="text-sm">1 {base} =</span>
       <Input aria-label="Rate" inputMode="decimal" placeholder="520" className="h-8 w-24" {...form.register('quote')} />
-      <select aria-label="Rate currency" className="border-input h-8 rounded-md border bg-transparent px-2 text-sm" {...form.register('currency')}>
-        {foreign.map((c) => <option key={c} value={c}>{c}</option>)}
-      </select>
+      {/* Any ISO code: typing filters the suggestions; the schema rejects codes that don't exist. */}
+      <Input
+        aria-label="Rate currency"
+        list="rate-currencies"
+        placeholder="CRC"
+        autoCapitalize="characters"
+        autoComplete="off"
+        maxLength={3}
+        className="h-8 w-20 uppercase"
+        {...form.register('currency')}
+      />
+      <datalist id="rate-currencies">
+        {suggestions.map((c) => <option key={c} value={c} />)}
+      </datalist>
       <Input aria-label="Valid from" type="date" className="h-8 w-40" {...form.register('valid_from')} />
       <Button type="submit" size="sm" disabled={isSubmitting}>Add rate</Button>
       {error && <p role="alert" className="text-destructive w-full text-sm">{error}</p>}
