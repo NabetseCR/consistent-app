@@ -42,6 +42,9 @@ import { AppLayout } from './AppLayout'
 import { GospelCard } from '@/features/dashboard/GospelCard'
 import { MoneyCard } from '@/features/dashboard/MoneyCard'
 import { TripCard } from '@/features/dashboard/TripCard'
+import { createBrowserPushDevice } from '@/features/reminders/push-device'
+import { createPushRepo } from '@/features/reminders/push-repo'
+import { RemindersCard } from '@/features/reminders/RemindersCard'
 import { TodayCard } from '@/features/dashboard/TodayCard'
 import { HomePage } from './HomePage'
 
@@ -101,6 +104,11 @@ export function appRoutes(authService: AuthService): RouteObject[] {
               <MoneyCard budget={createBudgetRepo(supabase)} catalog={createCatalogRepo(supabase)} />
               <GospelCard study={createStudyRepo(supabase)} plans={createPlansRepo(supabase)} />
               <TripCard trips={tripsRepo()} />
+              <RemindersCard
+                device={createBrowserPushDevice()}
+                repo={createPushRepo(supabase)}
+                vapidKey={import.meta.env.VITE_VAPID_PUBLIC_KEY ?? ''}
+              />
             </HomePage>
           ),
         },
