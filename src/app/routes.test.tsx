@@ -82,6 +82,13 @@ describe('app routes', () => {
     expect(router.state.location.pathname).toBe('/health/care')
   })
 
+  it('opens Trips from the main navigation', async () => {
+    const router = renderAt('/')
+    await userEvent.click(await screen.findByRole('link', { name: 'Trips' }))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Trips' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/trips')
+  })
+
   it('opens the dental screen from the Health tabs', async () => {
     const router = renderAt('/health/care')
     await userEvent.click(await screen.findByRole('link', { name: 'Dental' }))
