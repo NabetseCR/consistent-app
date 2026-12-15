@@ -19,6 +19,7 @@ Only `VITE_*` variables reach the browser. **Never give a secret the `VITE_` pre
 | Supabase **secret key** | Edge Functions read it from the built-in `SUPABASE_SECRET_KEYS`; never set by hand. **Never in Vercel.** | Server-only |
 | `VAPID_PRIVATE_KEY` | Supabase → Edge Functions → Secrets, per project (dev, prod). See `docs/runbooks/push.md` | **Server-only** |
 | `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT` | same place as above | Public / not secret |
+| `project_url`, `reminders_secret_key` | Supabase → Integrations → **Vault**, per project. The key is a dedicated secret key named `reminders`. See `docs/runbooks/push.md` | **Server-only** (the key) |
 | `VITE_VAPID_PUBLIC_KEY` | Vercel env (Preview → dev key, Production → prod key) | Public: the same value as that project's `VAPID_PUBLIC_KEY` |
 
 Vercel refuses to store `VITE_*` variables as *Secret*, which is correct: they are compiled into the bundle. Store them as plain config.
