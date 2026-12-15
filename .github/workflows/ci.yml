@@ -44,15 +44,15 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Start local Supabase (DB + Auth + REST only)
+      - name: Start local Supabase (DB + Auth + REST + Edge Functions)
         # Google sign-in is not exercised by these tests; dummy values just satisfy env() in config.jsonc.
         env:
           SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: ci-unused
           SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET: ci-unused
-        run: pnpm exec supabase start -x studio,imgproxy,vector,logflare,edge-runtime,storage-api,realtime,postgres-meta,supavisor,mailpit
+        run: pnpm exec supabase start -x studio,imgproxy,vector,logflare,storage-api,realtime,postgres-meta,supavisor,mailpit
       - name: RLS + signup gate tests (pgTAP)
         run: pnpm test:db
-      - name: Auth attack tests against the real API
+      - name: Auth attack tests against the real API (incl. the send-push function's gate)
         run: pnpm test:integration
       - name: Database linter (security advisors)
         run: pnpm db:lint

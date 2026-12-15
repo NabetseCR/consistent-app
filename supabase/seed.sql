@@ -5,5 +5,6 @@
 insert into private.allowed_emails (email) values
   ('attacker-a@test.local'),
   ('victim-b@test.local'),
+  ('push-owner@test.local'),
   ('e2e-owner@test.local')
 on conflict do nothing;

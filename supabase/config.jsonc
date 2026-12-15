@@ -464,6 +464,12 @@
     }
   },
 
+  // send-push verifies the caller itself (auth.getUser + aal2): the platform's
+  // verify_jwt does not understand the new publishable and secret keys.
+  "functions": {
+    "send-push": { "verify_jwt": false }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
