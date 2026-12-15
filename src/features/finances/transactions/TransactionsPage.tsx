@@ -8,6 +8,7 @@ import type { GoalsRepo } from '../data/goals-repo'
 import { financeKeys } from '../data/query-keys'
 import type { RatesRepo } from '../data/rates-repo'
 import type { MonthSummary, TransactionsRepo } from '../data/transactions-repo'
+import type { TripOptionsRepo } from '../data/trip-options'
 import { formatMoney } from '../domain/money'
 import { MonthHeading } from '@/components/MonthHeading'
 import { monthLabel } from '@/lib/month'
@@ -21,11 +22,12 @@ type Props = {
   rates: RatesRepo
   goals: GoalsRepo
   debts: DebtsRepo
+  trips: TripOptionsRepo
   today?: string
 }
 
 /** Container: month state, data loading and writes. Form and list are presentational. */
-export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts, today = new Date().toLocaleDateString('en-CA') }: Props) {
+export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts, trips, today = new Date().toLocaleDateString('en-CA') }: Props) {
   const queryClient = useQueryClient()
   const [month, setMonth] = useState(today.slice(0, 7))
   const ledger = useQuery({ queryKey: financeKeys.month(month), queryFn: () => repo.loadMonth(month) })
@@ -34,17 +36,19 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
   const fx = useQuery({ queryKey: financeKeys.rates, queryFn: () => rates.load() })
   const gl = useQuery({ queryKey: financeKeys.goals, queryFn: () => goals.load() })
   const dbt = useQuery({ queryKey: financeKeys.debts, queryFn: () => debts.load() })
-  // A linked expense also moves a goal or debt, so refresh those with the month.
+  const trp = useQuery({ queryKey: financeKeys.tripOptions, queryFn: () => trips.load() })
+  // A linked expense also moves a goal, a debt or a trip budget, so refresh those with the month.
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] }),
       queryClient.invalidateQueries({ queryKey: financeKeys.goals }),
       queryClient.invalidateQueries({ queryKey: financeKeys.debts }),
+      queryClient.invalidateQueries({ queryKey: ['trips'] }),
     ])
 
   const heading = <MonthHeading title="Transactions" month={month} onChange={setMonth} />
-  if (ledger.isError || cat.isError || acc.isError || fx.isError || gl.isError || dbt.isError) return <>{heading}<p role="alert">Could not load your transactions.</p></>
-  if (!ledger.data || !cat.data || !acc.data || !fx.data || !gl.data || !dbt.data) return <>{heading}<p aria-busy="true">Loading transactions…</p></>
+  if (ledger.isError || cat.isError || acc.isError || fx.isError || gl.isError || dbt.isError || trp.isError) return <>{heading}<p role="alert">Could not load your transactions.</p></>
+  if (!ledger.data || !cat.data || !acc.data || !fx.data || !gl.data || !dbt.data || !trp.data) return <>{heading}<p aria-busy="true">Loading transactions…</p></>
 
   const base = ledger.data.baseCurrency
   const debtTargets = dbt.data.debts.filter((d) => !d.archived_at).map((d) => ({ id: d.debt_id, name: d.name, currency: d.currency }))
@@ -53,6 +57,7 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
     ...dbt.data.debts.map((d) => [d.debt_id, d.name] as const),
     ...gl.data.goals.map((g) => [g.goal_id, g.name] as const),
   ])
+  const tripNames = new Map(trp.data.map((t) => [t.id, t.name] as const))
   return (
     <div className="flex flex-col gap-4">
       {heading}
@@ -62,7 +67,7 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
           <TransactionForm
             today={today}
             options={{
-              base, categories: cat.data.categories, accounts: acc.data.accounts, rates: fx.data.rates, debts: debtTargets, goals: goalTargets,
+              base, categories: cat.data.categories, accounts: acc.data.accounts, rates: fx.data.rates, debts: debtTargets, goals: goalTargets, trips: trp.data,
             }}
             onSubmit={async (tx) => {
               await repo.add(ledger.data.bookId, tx)
@@ -75,6 +80,7 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
         transactions={ledger.data.transactions}
         categories={cat.data.categories}
         linkNames={linkNames}
+        tripNames={tripNames}
         base={base}
         emptyText={`No transactions in ${monthLabel(month)}.`}
         onDelete={async (id) => {
