@@ -4,7 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { ItineraryItem, NewItineraryItem, Trip, TripBudgetRow, TripsRepo } from '../data/trips-repo'
+import type { PackingRepo } from '../data/packing-repo'
 import { TripPage } from './TripPage'
+
+const noPacking = { load: async () => ({ items: [], templates: [] }) } as unknown as PackingRepo
 
 const japan: Trip = {
   trip_id: 't-japan', name: 'Japan', destinations: ['Tokyo', 'Kyoto'], starts_on: '2027-01-14', ends_on: '2027-01-16',
@@ -59,7 +62,7 @@ async function renderPage(f: ReturnType<typeof fakes>) {
       <QueryClientProvider client={new QueryClient()}>
         <Routes>
           <Route path="/trips" element={<p>trips list</p>} />
-          <Route path="/trips/:tripId" element={<TripPage repo={f.repo} tripId="t-japan" />} />
+          <Route path="/trips/:tripId" element={<TripPage repo={f.repo} packing={noPacking} tripId="t-japan" />} />
         </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
