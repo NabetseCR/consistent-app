@@ -15,9 +15,9 @@ test('owner passes the TOTP gate, walks the finance screens and signs out', asyn
   await page.getByLabel('6-digit code').fill(await freshCode())
   await page.getByRole('button', { name: 'Verify' }).click()
 
-  // aal2: the shell renders and the profile is readable through RLS.
+  // aal2: the shell renders and the dashboard reads the owner's rows through RLS.
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
-  await expect(page.getByText(/home currency: usd/i)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Today' }).getByText('No doses due today.')).toBeVisible()
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Finances' }).click()
   await expect.poll(() => new URL(page.url()).pathname).toBe('/finances/transactions')

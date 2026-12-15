@@ -39,6 +39,7 @@ import { TripsPage } from '@/features/trips/list/TripsPage'
 import { TripPage } from '@/features/trips/trip/TripPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
+import { TodayCard } from '@/features/dashboard/TodayCard'
 import { HomePage } from './HomePage'
 
 /** Finance screens, in nav order. Real screens replace the placeholders in later PRs. */
@@ -85,7 +86,18 @@ export function appRoutes(authService: AuthService): RouteObject[] {
     {
       element: <AppLayout authService={authService} />,
       children: [
-        { index: true, element: <HomePage authService={authService} /> },
+        {
+          index: true,
+          element: (
+            <HomePage authService={authService}>
+              <TodayCard
+                medications={createMedicationsRepo(supabase)}
+                appointments={createAppointmentsRepo(supabase)}
+                habits={createHabitsRepo(supabase, deviceTimezone())}
+              />
+            </HomePage>
+          ),
+        },
         {
           path: 'finances',
           element: <AreaLayout title="Finances" screens={financeScreens} />,
