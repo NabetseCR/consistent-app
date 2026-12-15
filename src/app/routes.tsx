@@ -1,4 +1,4 @@
-import { Navigate, type RouteObject } from 'react-router'
+import { Navigate, useParams, type RouteObject } from 'react-router'
 import type { AuthService } from '@/features/auth/auth-service'
 import { BudgetPage } from '@/features/finances/budget/BudgetPage'
 import { createAccountsRepo } from '@/features/finances/data/accounts-repo'
@@ -32,6 +32,7 @@ import { ExercisePage } from '@/features/health/exercise/ExercisePage'
 import { HabitsPage } from '@/features/health/habits/HabitsPage'
 import { createTripsRepo } from '@/features/trips/data/trips-repo'
 import { TripsPage } from '@/features/trips/list/TripsPage'
+import { TripPage } from '@/features/trips/trip/TripPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
 import { HomePage } from './HomePage'
@@ -61,6 +62,12 @@ export const healthScreens = [
 ] as const
 
 const tripsRepo = () => createTripsRepo(supabase)
+
+/** Reads :tripId so TripPage itself stays router-free and testable. */
+function TripRoute() {
+  const { tripId = '' } = useParams()
+  return <TripPage key={tripId} repo={tripsRepo()} tripId={tripId} />
+}
 
 const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -121,6 +128,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
           path: 'trips',
           children: [
             { index: true, element: <TripsPage repo={tripsRepo()} /> },
+            { path: ':tripId', element: <TripRoute /> },
           ],
         },
         {
