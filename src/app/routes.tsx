@@ -30,6 +30,7 @@ import { createMedicationsRepo } from '@/features/health/data/medications-repo'
 import { DentalPage } from '@/features/health/dental/DentalPage'
 import { ExercisePage } from '@/features/health/exercise/ExercisePage'
 import { HabitsPage } from '@/features/health/habits/HabitsPage'
+import { createBookingsRepo } from '@/features/trips/data/bookings-repo'
 import { createPackingRepo } from '@/features/trips/data/packing-repo'
 import { createTripsRepo } from '@/features/trips/data/trips-repo'
 import { sortTrips } from '@/features/trips/domain/trip-dates'
@@ -73,7 +74,7 @@ const tripOptions = (): TripOptionsRepo => ({
 /** Reads :tripId so TripPage itself stays router-free and testable. */
 function TripRoute() {
   const { tripId = '' } = useParams()
-  return <TripPage key={tripId} repo={tripsRepo()} packing={createPackingRepo(supabase)} tripId={tripId} />
+  return <TripPage key={tripId} repo={tripsRepo()} packing={createPackingRepo(supabase)} bookings={createBookingsRepo(supabase)} tripId={tripId} />
 }
 
 const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
