@@ -16,7 +16,10 @@ Only `VITE_*` variables reach the browser. **Never give a secret the `VITE_` pre
 | `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` / `_SECRET` | `supabase/.env` (gitignored, local stack only) | Server-only |
 | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` | GitHub Environments `dev` and `prod` → *secrets* | Server-only |
 | `SUPABASE_PROJECT_REF` | GitHub Environments `dev` and `prod` → *variables* | Not secret |
-| Supabase **secret key** | **Nowhere in step 1.** Later: Edge Function secrets only. **Never in Vercel.** | Server-only |
+| Supabase **secret key** | Edge Functions read it from the built-in `SUPABASE_SECRET_KEYS`; never set by hand. **Never in Vercel.** | Server-only |
+| `VAPID_PRIVATE_KEY` | Supabase → Edge Functions → Secrets, per project (dev, prod). See `docs/runbooks/push.md` | **Server-only** |
+| `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT` | same place as above | Public / not secret |
+| `VITE_VAPID_PUBLIC_KEY` | Vercel env (Preview → dev key, Production → prod key) | Public: the same value as that project's `VAPID_PUBLIC_KEY` |
 
 Vercel refuses to store `VITE_*` variables as *Secret*, which is correct: they are compiled into the bundle. Store them as plain config.
 

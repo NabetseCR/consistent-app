@@ -1,4 +1,4 @@
-name: Deploy database migrations
+name: Deploy database migrations and Edge Functions
 
 # pull request (from THIS repo): DRY RUN against dev only. Nothing is written:
 #   unreviewed migrations must never reach a hosted database. CI (ci.yml)
@@ -8,10 +8,10 @@ name: Deploy database migrations
 # Fork PRs never get secrets: GitHub withholds them, and the `if` below skips the job.
 on:
   pull_request:
-    paths: ['supabase/migrations/**', '.github/workflows/deploy-db.yml']
+    paths: ['supabase/migrations/**', 'supabase/functions/**', 'supabase/config.jsonc', '.github/workflows/deploy-db.yml']
   push:
     branches: [main]
-    paths: ['supabase/migrations/**', '.github/workflows/deploy-db.yml']
+    paths: ['supabase/migrations/**', 'supabase/functions/**', 'supabase/config.jsonc', '.github/workflows/deploy-db.yml']
   workflow_dispatch:
 
 permissions:
@@ -54,6 +54,12 @@ jobs:
       - name: Apply migrations
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: pnpm exec supabase db push --remote --skip-vault --yes
+      # After the migrations, so a function never runs against tables it predates.
+      # --use-api bundles server-side (no Docker). _shared/ is not a function.
+      # Secrets (VAPID_*) are set once per project by hand: docs/runbooks/push.md.
+      - name: Deploy Edge Functions
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: pnpm exec supabase functions deploy --use-api --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
 
   prod:
     # Only from main, never from a PR. The prod environment's "main only"
@@ -81,3 +87,5 @@ jobs:
         run: pnpm exec supabase db push --remote --skip-vault --dry-run
       - name: Apply migrations
         run: pnpm exec supabase db push --remote --skip-vault --yes
+      - name: Deploy Edge Functions
+        run: pnpm exec supabase functions deploy --use-api --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
