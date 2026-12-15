@@ -35,7 +35,37 @@ Locally, add the dev (or a local-only) public key to `.env.local`, and the full 
 Push works on iOS 16.4+ **only in the installed app**: Safari → Share → *Add to Home Screen*, then open it from the Home Screen.
 Home → **Reminders** → *Turn on reminders* → allow notifications → *Send a test*.
 
+## 5. Scheduled reminders (once per project)
+
+Every minute, `pg_cron` asks `send-push` to send the dose and appointment reminders that are due. It needs two Vault secrets; until both exist it does nothing.
+
+1. **A dedicated secret key.** Supabase → Settings → **API Keys** → Secret keys → **New secret key**, named `reminders`. Its own key means you can rotate it without touching anything else.
+2. **Vault.** Supabase → **Integrations → Vault** → *Add new secret*, twice:
+
+   | Name | Value |
+   |---|---|
+   | `project_url` | `https://<project-ref>.supabase.co` (Settings → API → Project URL) |
+   | `reminders_secret_key` | the `reminders` secret key from step 1 |
+
+   Use the Vault screen, not the SQL editor: the editor keeps query history, and the key would stay in it.
+3. **Check it runs.** Wait two minutes, then in the SQL editor:
+
+   ```sql
+   select created, status_code, content from net._http_response order by id desc limit 3;
+   ```
+
+   Expect `200` and `{"reminders":0,"sent":0,...}` when nothing is due.
+
+What gets sent, all with generic text:
+- **Doses:** at the due time, if still pending. Several at the same time make one notification ("2 medications due at 08:00").
+- **Appointments:** at each *remind before* time of the appointment (1 day and 1 hour by default), "Appointment tomorrow at 10:15".
+- A reminder more than 30 minutes late is skipped, not sent late. Each one is sent once.
+
 ## Rotating the keys
+
+**The `reminders` secret key:** create a new one, update `reminders_secret_key` in Vault, then delete the old key.
+
+**VAPID:**
 
 Generate a new pair and replace all three secrets plus `VITE_VAPID_PUBLIC_KEY`.
 Every device's subscription is tied to the old public key, so turn reminders off and on again on each device.

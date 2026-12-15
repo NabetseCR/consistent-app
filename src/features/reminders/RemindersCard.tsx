@@ -86,7 +86,7 @@ export function RemindersCard({ device, repo, vapidKey }: Props) {
         )}
         {support === 'ok' && !blocked && current === null && (
           <>
-            <p className="text-muted-foreground">Get notifications on this device. Lock screen text stays generic: no medication names.</p>
+            <p className="text-muted-foreground">Get a notification when a dose or appointment is due. Lock screen text stays generic: no medication names.</p>
             <Button className="self-start" disabled={busy} onClick={() => void turnOn()}>
               Turn on reminders
             </Button>

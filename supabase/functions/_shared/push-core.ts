@@ -56,3 +56,30 @@ export async function deliver(deps: PushDeps, ownerId: string, payload: PushPayl
   const sent = results.filter((r) => r.result.ok).length
   return { sent, removed: gone.length, failed: results.length - sent - gone.length }
 }
+
+/** A row of public.claim_due_reminders(): already claimed, so send it now or never. */
+export type DueReminder = PushPayload & { owner_id: string; kind: 'dose' | 'appointment' }
+
+/** Constant-time string comparison, so a wrong key reveals nothing through timing. */
+function safeEqual(a: string, b: string) {
+  let diff = a.length ^ b.length
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0)
+  return diff === 0
+}
+
+/** The cron caller (pg_cron → pg_net) proves itself with one of the project's secret keys. */
+export function isSecretKey(apikey: string | null, secretKeys: string[]) {
+  if (!apikey) return false
+  return secretKeys.filter((k) => k.length > 0).some((k) => safeEqual(apikey, k))
+}
+
+export async function deliverDue(deps: PushDeps, due: DueReminder[]) {
+  const total = { reminders: due.length, sent: 0, removed: 0, failed: 0 }
+  for (const { owner_id, title, body, url, tag } of due) {
+    const r = await deliver(deps, owner_id, { title, body, url, tag })
+    total.sent += r.sent
+    total.removed += r.removed
+    total.failed += r.failed
+  }
+  return total
+}

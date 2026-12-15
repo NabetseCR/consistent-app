@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { authorize, deliver, testReminder, type PushDeps, type Subscription } from './push-core'
+import { authorize, deliver, deliverDue, isSecretKey, testReminder, type DueReminder, type PushDeps, type Subscription } from './push-core'
 
 const jwt = (claims: object) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`
 
@@ -60,5 +60,33 @@ describe('deliver', () => {
 describe('testReminder', () => {
   it('is generic: nothing personal on the lock screen', () => {
     expect(testReminder).toEqual({ title: 'ConsistentApp', body: 'Reminders are on for this device.', url: '/', tag: 'test' })
+  })
+})
+
+describe('isSecretKey', () => {
+  it('matches any of the project secret keys, and nothing else', () => {
+    expect(isSecretKey('key-abc', ['key-xyz', 'key-abc'])).toBe(true)
+    expect(isSecretKey('key-ab', ['key-abc'])).toBe(false)
+    expect(isSecretKey('public-abc', ['key-abc'])).toBe(false)
+    expect(isSecretKey('', ['key-abc', ''])).toBe(false)
+    expect(isSecretKey(null, ['key-abc'])).toBe(false)
+  })
+})
+
+describe('deliverDue', () => {
+  it('sends each due reminder to its owner’s devices and adds up the results', async () => {
+    const { deps, sent } = fakeDeps([sub('phone')], () => ({ ok: true }))
+    const due: DueReminder[] = [
+      { owner_id: 'u-1', kind: 'dose', title: 'ConsistentApp', body: '2 medications due at 08:00', url: '/', tag: 'dose-1' },
+      { owner_id: 'u-1', kind: 'appointment', title: 'ConsistentApp', body: 'Appointment today at 10:15', url: '/health/care', tag: 'appointment-a-1' },
+    ]
+    expect(await deliverDue(deps, due)).toEqual({ reminders: 2, sent: 2, removed: 0, failed: 0 })
+    expect(sent).toEqual(['phone:dose-1', 'phone:appointment-a-1'])
+  })
+
+  it('does nothing when nothing is due', async () => {
+    const { deps, sent } = fakeDeps([sub('phone')], () => ({ ok: true }))
+    expect(await deliverDue(deps, [])).toEqual({ reminders: 0, sent: 0, removed: 0, failed: 0 })
+    expect(sent).toEqual([])
   })
 })
