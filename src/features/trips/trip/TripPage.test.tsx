@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import type { ItineraryItem, NewItineraryItem, Trip, TripsRepo } from '../data/trips-repo'
+import type { ItineraryItem, NewItineraryItem, Trip, TripBudgetRow, TripsRepo } from '../data/trips-repo'
 import { TripPage } from './TripPage'
 
 const japan: Trip = {
@@ -17,8 +17,22 @@ function fakes(items: ItineraryItem[] = []) {
   const added: NewItineraryItem[] = []
   const removed: string[] = []
   let deleted = false
+  const budget: TripBudgetRow[] = []
+  const planned: [string, string][] = []
   const repo = {
-    get: async () => ({ bookId: 'book-1', trip: { ...trip }, itinerary: items.map((i) => ({ ...i })) }),
+    get: async () => ({
+      bookId: 'book-1',
+      trip: { ...trip },
+      itinerary: items.map((i) => ({ ...i })),
+      budget: budget.map((r) => ({ ...r })),
+      categories: [{ id: 'c-food', name: 'Food' }, { id: 'c-lodging', name: 'Lodging' }],
+    }),
+    setPlanned: async (_book: string, _trip: string, categoryId: string, amount: string) => {
+      planned.push([categoryId, amount])
+      const total = (Number(trip.planned_total) + Number(amount)).toFixed(2)
+      trip = { ...trip, planned_total: total }
+      budget.push({ category_id: categoryId, category_name: 'Lodging', planned: amount, actual: '0' })
+    },
     setConfirmed: async (_id: string, confirmed: boolean) => {
       trip = confirmed
         ? { ...trip, confirmed_at: '2026-12-15T00:00:00Z', status: 'upcoming', days_until: 30 }
@@ -36,7 +50,7 @@ function fakes(items: ItineraryItem[] = []) {
       items.splice(items.findIndex((i) => i.id === id), 1)
     },
   } as unknown as TripsRepo
-  return { repo, added, removed, isDeleted: () => deleted }
+  return { repo, added, removed, planned, isDeleted: () => deleted }
 }
 
 async function renderPage(f: ReturnType<typeof fakes>) {
@@ -59,6 +73,20 @@ const item = (over: Partial<ItineraryItem>): ItineraryItem => ({
 })
 
 describe('TripPage', () => {
+  it('plans the trip budget in the home currency', async () => {
+    const f = await renderPage(fakes())
+    const region = screen.getByRole('region', { name: 'Budget' })
+    expect(region).toHaveTextContent('In CRC. Expenses you log in Finances for this trip count here, each converted with its own rate.')
+    const form = within(region).getByRole('form', { name: 'Add to budget' })
+    await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Lodging')
+    await userEvent.type(within(form).getByLabelText('Planned amount'), '400000')
+    await userEvent.click(within(form).getByRole('button', { name: 'Add' }))
+
+    expect(f.planned).toEqual([['c-lodging', '400000.00']])
+    expect(await within(region).findByLabelText('Planned for Lodging')).toBeInTheDocument()
+    expect(within(region).getByText(/spent of CRC\s400,000\.00 planned/)).toBeInTheDocument()
+  })
+
   it('shows the trip and confirms it, moving it from planning to upcoming', async () => {
     await renderPage(fakes())
     expect(screen.getByText('Tokyo · Kyoto')).toBeInTheDocument()
