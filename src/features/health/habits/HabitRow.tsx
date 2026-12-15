@@ -2,7 +2,12 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { HabitToday } from '../data/habits-repo'
 
-type Props = { habit: HabitToday; onCount: (count: number) => Promise<void>; onArchive: () => Promise<void> }
+type Props = {
+  habit: HabitToday
+  onCount: (count: number) => Promise<void>
+  /** Leave out to hide archiving (the home dashboard only checks habits off). */
+  onArchive?: () => Promise<void>
+}
 
 export function HabitRow({ habit: h, onCount, onArchive }: Props) {
   const [confirming, setConfirming] = useState(false)
@@ -39,16 +44,18 @@ export function HabitRow({ habit: h, onCount, onArchive }: Props) {
         <span className="font-medium">{h.name}</span>
       )}
       {count >= h.goal && <span className="rounded-full bg-[var(--viz-fill)] px-2 text-xs font-medium text-white">Complete</span>}
-      <span className="ml-auto flex gap-1">
-        {confirming ? (
-          <>
-            <Button size="sm" variant="destructive" onClick={() => void onArchive()}>Confirm archive</Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
-          </>
-        ) : (
-          <Button size="sm" variant="ghost" aria-label={`Archive ${h.name}`} onClick={() => setConfirming(true)}>Archive</Button>
-        )}
-      </span>
+      {onArchive && (
+        <span className="ml-auto flex gap-1">
+          {confirming ? (
+            <>
+              <Button size="sm" variant="destructive" onClick={() => void onArchive()}>Confirm archive</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+            </>
+          ) : (
+            <Button size="sm" variant="ghost" aria-label={`Archive ${h.name}`} onClick={() => setConfirming(true)}>Archive</Button>
+          )}
+        </span>
+      )}
       {h.kind === 'count' && (
         <span className="flex w-full items-center gap-1">
           <Button size="sm" variant="outline" aria-label={`Remove one from ${h.name}`} disabled={count === 0}
