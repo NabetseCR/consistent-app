@@ -6,6 +6,7 @@ import { tripKeys } from '../data/query-keys'
 import type { TripsRepo } from '../data/trips-repo'
 import { countdownText, dateRange } from '../domain/trip-dates'
 import { StatusBadge } from '../StatusBadge'
+import { BudgetSection } from './BudgetSection'
 import { ItinerarySection } from './ItinerarySection'
 
 /** Container for one trip: header, confirm/delete, and its sections. */
@@ -19,7 +20,7 @@ export function TripPage({ repo, tripId }: { repo: TripsRepo; tripId: string }) 
   if (query.isError) return <p role="alert">Could not load this trip.</p>
   if (!query.data) return <p aria-busy="true">Loading trip…</p>
 
-  const { bookId, trip, itinerary } = query.data
+  const { bookId, trip, itinerary, budget, categories } = query.data
   const countdown = countdownText(trip.days_until)
   const act = async (action: () => Promise<unknown>) => {
     try {
@@ -70,6 +71,16 @@ export function TripPage({ repo, tripId }: { repo: TripsRepo; tripId: string }) 
         </Button>
       </div>
       {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
+      <BudgetSection
+        currency={trip.currency}
+        rows={budget}
+        categories={categories}
+        totals={{ planned: trip.planned_total, actual: trip.actual_total }}
+        onSet={async (categoryId, amount) => {
+          await repo.setPlanned(bookId, tripId, categoryId, amount)
+          await refresh()
+        }}
+      />
       <ItinerarySection
         trip={trip}
         items={itinerary}
