@@ -1,3 +1,4 @@
+import { loggedCleaningStartsAt } from '../domain/cleaning'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { check } from '@/lib/check'
 import type { Appointment } from './appointments-repo'
@@ -31,8 +32,8 @@ export function createDentalRepo(db: SupabaseClient): DentalRepo {
     },
     async logCleaning({ on, provider, notes }) {
       check(await db.from('appointments').insert({
-        // A cleaning already done: 09:00 local on that day, no reminders.
-        starts_at: new Date(`${on}T09:00`).toISOString(), provider, category: 'dental', is_cleaning: true, notes, remind_before: [],
+        // A cleaning already done: the start of that local day, no reminders.
+        starts_at: loggedCleaningStartsAt(on), provider, category: 'dental', is_cleaning: true, notes, remind_before: [],
       }))
     },
   }
