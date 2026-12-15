@@ -56,10 +56,12 @@ jobs:
         run: pnpm exec supabase db push --remote --skip-vault --yes
       # After the migrations, so a function never runs against tables it predates.
       # --use-api bundles server-side (no Docker). _shared/ is not a function.
+      # --yes: CI can't answer the confirmation prompt (same as db push). Targets
+      # the project linked above.
       # Secrets (VAPID_*) are set once per project by hand: docs/runbooks/push.md.
       - name: Deploy Edge Functions
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: pnpm exec supabase functions deploy --use-api --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+        run: pnpm exec supabase functions deploy --use-api --yes
 
   prod:
     # Only from main, never from a PR. The prod environment's "main only"
@@ -88,4 +90,4 @@ jobs:
       - name: Apply migrations
         run: pnpm exec supabase db push --remote --skip-vault --yes
       - name: Deploy Edge Functions
-        run: pnpm exec supabase functions deploy --use-api --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+        run: pnpm exec supabase functions deploy --use-api --yes
