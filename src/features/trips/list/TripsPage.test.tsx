@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { NewTrip, Trip, TripsRepo } from '../data/trips-repo'
+import type { RatesRepo } from '@/features/finances/data/rates-repo'
 import { TripsPage } from './TripsPage'
 
 export const trip = (over: Partial<Trip>): Trip => ({
@@ -11,6 +12,15 @@ export const trip = (over: Partial<Trip>): Trip => ({
   confirmed_at: '2026-12-01T00:00:00Z', local_currency: 'JPY', notes: null, status: 'upcoming', days_until: 30,
   planned_total: '0', actual_total: '0', currency: 'CRC', ...over,
 })
+
+const rates: RatesRepo = {
+  load: async () => ({
+    bookId: 'book-1',
+    baseCurrency: 'CRC',
+    rates: [{ id: 'r1', currency: 'JPY', rate_to_base: '3.5', valid_from: '2026-12-01' }],
+  }),
+  add: async () => {},
+}
 
 function fakes(trips: Trip[]) {
   const added: NewTrip[] = []
@@ -29,7 +39,7 @@ async function renderPage(f: ReturnType<typeof fakes>) {
     <MemoryRouter initialEntries={['/trips']}>
       <QueryClientProvider client={new QueryClient()}>
         <Routes>
-          <Route path="/trips" element={<TripsPage repo={f.repo} />} />
+          <Route path="/trips" element={<TripsPage repo={f.repo} rates={rates} />} />
           <Route path="/trips/:tripId" element={<p>trip page</p>} />
         </Routes>
       </QueryClientProvider>
@@ -40,6 +50,12 @@ async function renderPage(f: ReturnType<typeof fakes>) {
 }
 
 describe('TripsPage', () => {
+  it('offers home, the usual currencies and any rated one as the local currency', async () => {
+    await renderPage(fakes([]))
+    const select = within(screen.getByRole('form', { name: 'New trip' })).getByLabelText('Local currency')
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Same as home (CRC)', 'USD', 'PHP', 'JPY'])
+  })
+
   it('lists trips soonest first with status, dates, places and countdown', async () => {
     await renderPage(
       fakes([

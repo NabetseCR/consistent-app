@@ -17,6 +17,8 @@ export type Transaction = {
   /** Set when this expense pays down a debt or funds a goal (never both). */
   debt_id: string | null
   goal_id: string | null
+  /** The trip this belongs to; its amount_base counts in that trip's budget. */
+  trip_id: string | null
   note: string | null
 }
 export type NewTransaction = Omit<Transaction, 'id' | 'amount_base'>
@@ -32,7 +34,7 @@ export type TransactionsRepo = {
 
 // ::text keeps numeric exact; PostgREST would otherwise send floats.
 const txColumns =
-  'id, kind, occurred_on, amount::text, currency, fx_rate_to_base::text, amount_base::text, category_id, account_id, debt_id, goal_id, note'
+  'id, kind, occurred_on, amount::text, currency, fx_rate_to_base::text, amount_base::text, category_id, account_id, debt_id, goal_id, trip_id, note'
 const summaryColumns = 'income::text, planned_total::text, spent_total::text, unallocated::text'
 
 export function createTransactionsRepo(db: SupabaseClient): TransactionsRepo {

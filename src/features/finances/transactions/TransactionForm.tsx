@@ -5,6 +5,7 @@ import type { Account } from '../data/accounts-repo'
 import type { Category } from '../data/catalog-repo'
 import type { FxRate } from '../data/rates-repo'
 import type { NewTransaction, TxKind } from '../data/transactions-repo'
+import type { TripOption } from '../data/trip-options'
 import { currencyChoices } from '../domain/currencies'
 import { rateFor } from '../domain/ledger'
 import { invertRate, parseAmount } from '../domain/money'
@@ -19,6 +20,7 @@ export type FormOptions = {
   rates: FxRate[]
   debts: LinkTarget[]
   goals: LinkTarget[]
+  trips: TripOption[]
 }
 
 const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
@@ -26,7 +28,7 @@ const quoteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 
 
 // link is '' (none), 'debt:<id>' or 'goal:<id>'.
 type Values = {
-  kind: TxKind; amount: string; currency: string; occurred_on: string; category_id: string; account_id: string; link: string; quote: string; note: string
+  kind: TxKind; amount: string; currency: string; occurred_on: string; category_id: string; account_id: string; link: string; trip_id: string; quote: string; note: string
 }
 
 export function TransactionForm({ options, today, onSubmit }: {
@@ -36,7 +38,7 @@ export function TransactionForm({ options, today, onSubmit }: {
 }) {
   const locale = navigator.language
   const defaults: Values = {
-    kind: 'expense', amount: '', currency: options.base, occurred_on: today, category_id: '', account_id: '', link: '', quote: '', note: '',
+    kind: 'expense', amount: '', currency: options.base, occurred_on: today, category_id: '', account_id: '', link: '', trip_id: '', quote: '', note: '',
   }
   const form = useForm<Values>({ defaultValues: defaults })
   const v = useWatch({ control: form.control })
@@ -75,6 +77,7 @@ export function TransactionForm({ options, today, onSubmit }: {
         category_id: values.category_id, account_id: values.account_id || null, note: values.note.trim() || null,
         debt_id: linkType === 'debt' && target ? target.id : null,
         goal_id: linkType === 'goal' && target ? target.id : null,
+        trip_id: values.trip_id || null,
       })
       form.reset({ ...defaults, kind: values.kind, occurred_on: values.occurred_on, account_id: values.account_id, currency: values.currency })
     } catch (e) {
@@ -129,6 +132,12 @@ export function TransactionForm({ options, today, onSubmit }: {
             <option value="">Not linked</option>
             {options.debts.map((d) => <option key={d.id} value={`debt:${d.id}`}>Pays {d.name}</option>)}
             {options.goals.map((g) => <option key={g.id} value={`goal:${g.id}`}>Funds {g.name}</option>)}
+          </select>
+        )}
+        {options.trips.length > 0 && (
+          <select aria-label="Trip" className={selectClass} {...form.register('trip_id')}>
+            <option value="">No trip</option>
+            {options.trips.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         )}
         <Input aria-label="Note" placeholder="Note (optional)" maxLength={500} className="h-8 max-w-64" {...form.register('note')} />

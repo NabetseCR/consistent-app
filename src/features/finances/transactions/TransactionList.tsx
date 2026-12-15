@@ -9,12 +9,13 @@ type Props = {
   categories: Category[]
   /** Names of debts and goals by id, for the "Pays …" / "Funds …" tag. */
   linkNames: Map<string, string>
+  tripNames: Map<string, string>
   base: string
   emptyText: string
   onDelete: (id: string) => Promise<void>
 }
 
-export function TransactionList({ transactions, categories, linkNames, base, emptyText, onDelete }: Props) {
+export function TransactionList({ transactions, categories, linkNames, tripNames, base, emptyText, onDelete }: Props) {
   const locale = navigator.language
   const [confirming, setConfirming] = useState<string | null>(null)
   const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Unknown category'
@@ -31,6 +32,7 @@ export function TransactionList({ transactions, categories, linkNames, base, emp
             <span className="text-muted-foreground">{t.occurred_on}</span>
             {t.debt_id && <span className="bg-muted rounded px-1.5 text-xs">Pays {linkNames.get(t.debt_id) ?? 'a debt'}</span>}
             {t.goal_id && <span className="bg-muted rounded px-1.5 text-xs">Funds {linkNames.get(t.goal_id) ?? 'a goal'}</span>}
+            {t.trip_id && <span className="bg-muted rounded px-1.5 text-xs">Trip: {tripNames.get(t.trip_id) ?? 'a trip'}</span>}
             {t.note && <span className="text-muted-foreground truncate">{t.note}</span>}
             <span className="ml-auto flex items-center gap-2">
               <span className={t.kind === 'income' ? 'text-emerald-600' : ''}>{signed}</span>

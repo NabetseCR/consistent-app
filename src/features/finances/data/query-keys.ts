@@ -7,4 +7,6 @@ export const financeKeys = {
   debts: ['finances', 'debts'],
   month: (month: string) => ['finances', 'transactions', month],
   budget: (month: string) => ['finances', 'budget', month],
+  /** Under 'trips' on purpose: invalidating ['trips'] after a trip edit refreshes the picker too. */
+  tripOptions: ['trips', 'options'],
 } as const

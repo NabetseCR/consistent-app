@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { supportedCurrencies } from '@/features/finances/domain/currencies'
 import type { NewTrip } from '../data/trips-repo'
 
 const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
@@ -13,7 +12,14 @@ const splitPlaces = (text: string) =>
     .map((p) => p.trim())
     .filter(Boolean)
 
-export function NewTripForm({ onAdd }: { onAdd: (trip: NewTrip) => Promise<void> }) {
+type Props = {
+  /** Home currency, and the other currencies the app can convert (they have a rate). */
+  base: string
+  currencies: string[]
+  onAdd: (trip: NewTrip) => Promise<void>
+}
+
+export function NewTripForm({ base, currencies, onAdd }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -57,8 +63,8 @@ export function NewTripForm({ onAdd }: { onAdd: (trip: NewTrip) => Promise<void>
       <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
         Local currency
         <select name="local_currency" aria-label="Local currency" className={selectClass} defaultValue="">
-          <option value="">Same as home</option>
-          {supportedCurrencies.map((c) => (
+          <option value="">Same as home ({base})</option>
+          {currencies.filter((c) => c !== base).map((c) => (
             <option key={c} value={c}>
               {c}
             </option>

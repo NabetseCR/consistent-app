@@ -8,6 +8,7 @@ import type { Debt, DebtsRepo } from '../data/debts-repo'
 import type { Goal, GoalsRepo } from '../data/goals-repo'
 import type { RatesRepo } from '../data/rates-repo'
 import type { Transaction, TransactionsRepo } from '../data/transactions-repo'
+import type { TripOptionsRepo } from '../data/trip-options'
 import { monthBounds } from '@/lib/month'
 import { toBase } from '../domain/money'
 import { TransactionsPage } from './TransactionsPage'
@@ -72,7 +73,8 @@ function fakes() {
     add: unused, withdraw: unused, archive: unused,
   }
   const debts: DebtsRepo = { load: async () => ({ bookId: 'book-1', debts: [debt] }), add: unused, archive: unused }
-  return { stored, repos: { repo: transactions, catalog, accounts, rates, goals, debts } }
+  const trips: TripOptionsRepo = { load: async () => [{ id: 't-japan', name: 'Japan' }] }
+  return { stored, repos: { repo: transactions, catalog, accounts, rates, goals, debts, trips } }
 }
 
 async function renderPage(f = fakes()) {
@@ -86,6 +88,29 @@ async function renderPage(f = fakes()) {
 }
 
 describe('TransactionsPage', () => {
+  it('links an expense to a trip and tags it in the list', async () => {
+    const { form, stored } = await renderPage()
+    await userEvent.type(within(form).getByLabelText('Amount'), '40')
+    await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
+    const trip = within(form).getByLabelText('Trip')
+    expect(within(trip).getAllByRole('option').map((o) => o.textContent)).toEqual(['No trip', 'Japan'])
+    await userEvent.selectOptions(trip, 'Japan')
+    await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
+
+    expect(stored[0]).toMatchObject({ kind: 'expense', amount: '40.00', trip_id: 't-japan' })
+    const list = screen.getByRole('list', { name: 'Transactions' })
+    expect(await within(list).findByText('Trip: Japan')).toBeInTheDocument()
+    expect(within(form).getByLabelText('Trip')).toHaveValue('')
+  })
+
+  it('logs without a trip by default', async () => {
+    const { form, stored } = await renderPage()
+    await userEvent.type(within(form).getByLabelText('Amount'), '5')
+    await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
+    await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
+    expect(stored[0]).toMatchObject({ trip_id: null })
+  })
+
   it('offers a currency once it has an exchange rate, and converts with it', async () => {
     const f = fakes()
     f.repos.rates = {

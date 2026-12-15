@@ -31,6 +31,8 @@ import { DentalPage } from '@/features/health/dental/DentalPage'
 import { ExercisePage } from '@/features/health/exercise/ExercisePage'
 import { HabitsPage } from '@/features/health/habits/HabitsPage'
 import { createTripsRepo } from '@/features/trips/data/trips-repo'
+import { sortTrips } from '@/features/trips/domain/trip-dates'
+import type { TripOptionsRepo } from '@/features/finances/data/trip-options'
 import { TripsPage } from '@/features/trips/list/TripsPage'
 import { TripPage } from '@/features/trips/trip/TripPage'
 import { supabase } from '@/lib/supabase'
@@ -62,6 +64,10 @@ export const healthScreens = [
 ] as const
 
 const tripsRepo = () => createTripsRepo(supabase)
+/** Trips as Finances sees them: current and upcoming first, past last. */
+const tripOptions = (): TripOptionsRepo => ({
+  load: async () => sortTrips((await tripsRepo().list()).trips).map((t) => ({ id: t.trip_id, name: t.name })),
+})
 
 /** Reads :tripId so TripPage itself stays router-free and testable. */
 function TripRoute() {
@@ -102,6 +108,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                   rates={createRatesRepo(supabase)}
                   goals={createGoalsRepo(supabase)}
                   debts={createDebtsRepo(supabase)}
+                  trips={tripOptions()}
                 />
               ),
             },
@@ -127,7 +134,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
         {
           path: 'trips',
           children: [
-            { index: true, element: <TripsPage repo={tripsRepo()} /> },
+            { index: true, element: <TripsPage repo={tripsRepo()} rates={createRatesRepo(supabase)} /> },
             { path: ':tripId', element: <TripRoute /> },
           ],
         },
