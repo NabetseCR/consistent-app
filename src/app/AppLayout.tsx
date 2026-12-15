@@ -10,6 +10,7 @@ const navItems = [
   { to: '/finances', label: 'Finances', end: false },
   { to: '/health', label: 'Health', end: false },
   { to: '/gospel', label: 'Gospel', end: false },
+  { to: '/trips', label: 'Trips', end: false },
 ]
 
 export function AppLayout({ authService }: { authService: AuthService }) {
