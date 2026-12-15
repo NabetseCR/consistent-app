@@ -87,7 +87,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
               path: 'setup',
               element: (
                 <SetupPage repo={createCatalogRepo(supabase)}>
-                  <AccountsSection repo={createAccountsRepo(supabase)} />
+                  <AccountsSection repo={createAccountsRepo(supabase)} rates={createRatesRepo(supabase)} />
                   <RatesSection repo={createRatesRepo(supabase)} />
                 </SetupPage>
               ),

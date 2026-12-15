@@ -34,10 +34,18 @@ test('owner sets up the catalog, then logs, budgets, pays a debt and funds a goa
   // Stored as rate_to_base 0.001923 (numeric, read back as text), shown inverted.
   const rates = page.getByRole('region', { name: 'Exchange rates' })
   await rates.getByLabel('Rate', { exact: true }).fill('520')
-  await rates.getByLabel('Rate currency').selectOption('CRC')
+  await rates.getByLabel('Rate currency').fill('CRC')
   await rates.getByRole('button', { name: 'Add rate' }).click()
   await page.reload()
   await expect(page.getByRole('region', { name: 'Exchange rates' }).getByText('1 USD ≈ 520.02 CRC')).toBeVisible()
+
+  // Any currency joins the pickers once it has a rate (yen for a trip).
+  const ratesAgain = page.getByRole('region', { name: 'Exchange rates' })
+  await ratesAgain.getByLabel('Rate', { exact: true }).fill('150')
+  await ratesAgain.getByLabel('Rate currency').fill('jpy')
+  await ratesAgain.getByRole('button', { name: 'Add rate' }).click()
+  await expect(ratesAgain.getByText('1 USD ≈ 149.99 JPY')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Accounts' }).getByLabel('Currency').locator('option', { hasText: 'JPY' })).toHaveCount(1)
 
   // Transactions: the rate is prefilled, amount_base is computed by Postgres, the view sums it.
   await page.getByRole('navigation', { name: 'Finances' }).getByRole('link', { name: 'Transactions' }).click()

@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AccountKind, Currency } from '../domain/currencies'
+import type { AccountKind } from '../domain/currencies'
 import { check, personalBook } from './db'
 
-export type Account = { id: string; name: string; currency: Currency; kind: AccountKind; archived_at: string | null }
+export type Account = { id: string; name: string; currency: string; kind: AccountKind; archived_at: string | null }
 
 /** Port for the Accounts section. Currency is fixed at creation: transactions depend on it. */
 export type AccountsRepo = {

@@ -7,16 +7,20 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import type { AccountsRepo } from '../data/accounts-repo'
+import type { RatesRepo } from '../data/rates-repo'
 import { financeKeys } from '../data/query-keys'
-import { accountKindLabel, accountKinds, supportedCurrencies } from '../domain/currencies'
+import { accountKindLabel, accountKinds, currencyChoices, supportedCurrencies } from '../domain/currencies'
 import { NameForm } from './NameForm'
 
 const accountsKey = financeKeys.accounts
 const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
 
-export function AccountsSection({ repo }: { repo: AccountsRepo }) {
+export function AccountsSection({ repo, rates }: { repo: AccountsRepo; rates: RatesRepo }) {
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: accountsKey, queryFn: () => repo.load() })
+  // Same key as the Exchange rates section: adding a rate there adds it here.
+  const fx = useQuery({ queryKey: financeKeys.rates, queryFn: () => rates.load() })
+  const currencies = fx.data ? currencyChoices(fx.data.baseCurrency, fx.data.rates) : [...supportedCurrencies]
   const [renaming, setRenaming] = useState<string | null>(null)
   const refresh = () => queryClient.invalidateQueries({ queryKey: accountsKey })
 
@@ -57,7 +61,7 @@ export function AccountsSection({ repo }: { repo: AccountsRepo }) {
                 </li>
               ))}
             </ul>
-            <AddAccountForm onAdd={async (input) => {
+            <AddAccountForm currencies={currencies} onAdd={async (input) => {
               await repo.add(query.data.bookId, input)
               await refresh()
             }} />
@@ -70,12 +74,14 @@ export function AccountsSection({ repo }: { repo: AccountsRepo }) {
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(80, 'Use 80 characters or fewer.'),
-  currency: z.enum(supportedCurrencies),
+  currency: z.string().regex(/^[A-Z]{3}$/),
   kind: z.enum(accountKinds),
 })
 
-function AddAccountForm({ onAdd }: { onAdd: (input: z.output<typeof schema>) => Promise<void> }) {
-  const defaultValues: z.input<typeof schema> = { name: '', currency: 'USD', kind: 'checking' }
+type AddProps = { currencies: string[]; onAdd: (input: z.output<typeof schema>) => Promise<void> }
+
+function AddAccountForm({ currencies, onAdd }: AddProps) {
+  const defaultValues: z.input<typeof schema> = { name: '', currency: currencies[0] ?? 'USD', kind: 'checking' }
   const form = useForm({ resolver: zodResolver(schema), defaultValues })
   const { errors, isSubmitting } = form.formState
   const error = errors.name?.message ?? errors.root?.message
@@ -92,7 +98,7 @@ function AddAccountForm({ onAdd }: { onAdd: (input: z.output<typeof schema>) => 
     <form onSubmit={(e) => void submit(e)} className="flex flex-wrap items-center gap-2" noValidate>
       <Input aria-label="Account name" placeholder="Account name" className="h-8 max-w-48" {...form.register('name')} />
       <select aria-label="Currency" className={selectClass} {...form.register('currency')}>
-        {supportedCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}
+        {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
       </select>
       <select aria-label="Type" className={selectClass} {...form.register('kind')}>
         {accountKinds.map((k) => <option key={k} value={k}>{accountKindLabel(k)}</option>)}
