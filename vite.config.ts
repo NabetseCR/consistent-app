@@ -67,6 +67,8 @@ export default defineConfig(({ mode }) => {
           // SECURITY: no runtime caching. Supabase responses hold health and
           // financial data and must never be written to Cache Storage.
           runtimeCaching: [],
+          // Push reminders: the push and notificationclick handlers (public/push-sw.js).
+          importScripts: ['push-sw.js'],
           cleanupOutdatedCaches: true,
         },
       }),

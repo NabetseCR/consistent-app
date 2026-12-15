@@ -37,6 +37,11 @@ export default tseslint.config(
     },
   },
   {
+    // Plain JS imported into the generated service worker (workbox importScripts).
+    files: ['public/push-sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     // Node scripts and tests may log and read files by variable path.
     files: ['scripts/**', 'tests/**', '**/*.test.{ts,tsx}', '*.config.ts'],
     rules: {
