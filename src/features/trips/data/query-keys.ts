@@ -3,4 +3,6 @@ export const tripKeys = {
   all: ['trips'],
   list: ['trips', 'list'],
   trip: (tripId: string) => ['trips', 'trip', tripId],
+  packing: (tripId: string) => ['trips', 'trip', tripId, 'packing'],
+  bookings: (tripId: string) => ['trips', 'trip', tripId, 'bookings'],
 } as const
