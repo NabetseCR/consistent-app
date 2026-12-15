@@ -30,6 +30,8 @@ import { createMedicationsRepo } from '@/features/health/data/medications-repo'
 import { DentalPage } from '@/features/health/dental/DentalPage'
 import { ExercisePage } from '@/features/health/exercise/ExercisePage'
 import { HabitsPage } from '@/features/health/habits/HabitsPage'
+import { createTripsRepo } from '@/features/trips/data/trips-repo'
+import { TripsPage } from '@/features/trips/list/TripsPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
 import { HomePage } from './HomePage'
@@ -57,6 +59,8 @@ export const healthScreens = [
   { path: 'care', label: 'Care' },
   { path: 'dental', label: 'Dental' },
 ] as const
+
+const tripsRepo = () => createTripsRepo(supabase)
 
 const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -111,6 +115,12 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             { path: 'exercise', element: <ExercisePage repo={createExerciseRepo(supabase)} /> },
             { path: 'care', element: <CarePage medications={createMedicationsRepo(supabase)} appointments={createAppointmentsRepo(supabase)} /> },
             { path: 'dental', element: <DentalPage repo={createDentalRepo(supabase)} /> },
+          ],
+        },
+        {
+          path: 'trips',
+          children: [
+            { index: true, element: <TripsPage repo={tripsRepo()} /> },
           ],
         },
         {
