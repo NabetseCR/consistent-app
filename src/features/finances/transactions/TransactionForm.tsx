@@ -8,7 +8,7 @@ import type { NewTransaction, Transaction, TxKind } from '../data/transactions-r
 import type { TripOption } from '../data/trip-options'
 import { currencyChoices } from '../domain/currencies'
 import { rateFor } from '../domain/ledger'
-import { amountInput, invertRate, parseAmount } from '../domain/money'
+import { amountInput, parseAmount, parseQuote } from '../domain/money'
 import { amountErrors } from '../amount-errors'
 
 /** A debt or goal an expense can pay down or fund. Its currency is the expense's currency. */
@@ -24,7 +24,7 @@ export type FormOptions = {
 }
 
 const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
-const quoteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+const quoteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 })
 
 // link is '' (none), 'debt:<id>' or 'goal:<id>'.
 type Values = {
@@ -59,9 +59,9 @@ export function TransactionForm({ options, today, onSubmit, initial, onCancel }:
   const target = (linkType === 'debt' ? options.debts : linkType === 'goal' ? options.goals : []).find((t) => t.id === linkId)
   // The debt's or goal's currency wins: the database rejects a linked row in any other.
   const currency = target?.currency ?? account?.currency ?? v.currency ?? options.base
-  const keptRate = initial && currency === initial.currency && v.occurred_on === initial.occurred_on ? initial.fx_rate_to_base : null
+  const keptRate = initial && currency === initial.currency && v.occurred_on === initial.occurred_on ? initial.fx_quote : null
   const prefill = keptRate
-    ? { rate_to_base: keptRate, valid_from: null }
+    ? { quote: keptRate, valid_from: null }
     : rateFor(options.rates, currency, v.occurred_on ?? today, options.base)
   // An edit keeps what the row already points to, even if it was archived since.
   const categories = options.categories.filter((c) => c.kind === v.kind && (!c.archived_at || c.id === initial?.category_id))
@@ -80,10 +80,10 @@ export function TransactionForm({ options, today, onSubmit, initial, onCancel }:
         message: `${target.name} is in ${target.currency}, but ${account.name} is in ${account.currency}. Pick another account or none.`,
       })
     }
-    let rate = prefill?.rate_to_base
+    let rate = prefill?.quote
     if (currency !== options.base && values.quote.trim()) {
       try {
-        rate = invertRate(values.quote.trim())
+        rate = parseQuote(values.quote)
       } catch {
         return form.setError('quote', { message: 'Enter a rate greater than 0, like 520 or 58.5.' })
       }
@@ -91,7 +91,7 @@ export function TransactionForm({ options, today, onSubmit, initial, onCancel }:
     if (!rate) return form.setError('quote', { message: `No ${currency} rate yet. Enter one: 1 ${options.base} = ? ${currency}.` })
     try {
       await onSubmit({
-        kind: values.kind, occurred_on: values.occurred_on, amount: amount.value, currency, fx_rate_to_base: rate,
+        kind: values.kind, occurred_on: values.occurred_on, amount: amount.value, currency, fx_quote: rate,
         category_id: values.category_id, account_id: values.account_id || null, note: values.note.trim() || null,
         debt_id: linkType === 'debt' && target ? target.id : null,
         goal_id: linkType === 'goal' && target ? target.id : null,
@@ -167,12 +167,12 @@ export function TransactionForm({ options, today, onSubmit, initial, onCancel }:
           <span>{currency}</span>
           {keptRate && (
             <span className="text-muted-foreground">
-              Keeps the rate it was logged with: 1 {options.base} ≈ {quoteFormat.format(invertRate(keptRate) as Intl.StringNumericLiteral)} {currency}, unless you enter another rate.
+              Keeps the rate it was logged with: 1 {options.base} ≈ {quoteFormat.format(keptRate as Intl.StringNumericLiteral)} {currency}, unless you enter another rate.
             </span>
           )}
           {prefill?.valid_from && (
             <span className="text-muted-foreground">
-              Uses 1 {options.base} ≈ {quoteFormat.format(invertRate(prefill.rate_to_base) as Intl.StringNumericLiteral)} {currency} from {prefill.valid_from} unless you enter another rate.
+              Uses 1 {options.base} ≈ {quoteFormat.format(prefill.quote as Intl.StringNumericLiteral)} {currency} from {prefill.valid_from} unless you enter another rate.
             </span>
           )}
         </div>

@@ -89,55 +89,42 @@ function toScaled(value: string): { units: bigint; scale: number } {
   return { units: BigInt(int + frac), scale: frac.length }
 }
 
+const QUOTE_DECIMALS = 6 // fx_rates.quote and transactions.fx_quote are numeric(18,6)
+const QUOTE_INTEGER_DIGITS = 12
+
 /**
- * Converts an amount into the base currency: amount × rate, rounded half away
- * from zero to 2 decimals. Computed in integer minor units (BigInt), never floats.
+ * A rate as people type it, "1 USD = 520 CRC": validated and kept exactly as
+ * typed. It is never inverted, so it reads back as what was typed.
  */
-export function toBase(amount: string, rate: string): string {
-  if (!AMOUNT.test(amount)) throw new RangeError(`Not a 2-decimal amount: ${JSON.stringify(amount)}`)
-  if (!DECIMAL.test(rate) || rate.startsWith('-')) throw new RangeError(`Invalid rate: ${JSON.stringify(rate)}`)
-
-  const a = toScaled(amount)
-  const r = toScaled(rate)
-  if (r.units === 0n) throw new RangeError('Rate must be greater than zero')
-
-  // product has (a.scale + r.scale) decimals; bring it to 2, rounding half away from zero.
-  const product = a.units * r.units
-  const drop = a.scale + r.scale - 2
-  let cents: bigint
-  if (drop <= 0) {
-    cents = product * 10n ** BigInt(-drop)
-  } else {
-    const divisor = 10n ** BigInt(drop)
-    const abs = product < 0n ? -product : product
-    const rounded = (abs + divisor / 2n) / divisor
-    cents = product < 0n ? -rounded : rounded
-  }
-
-  const negative = cents < 0n
-  const digits = (negative ? -cents : cents).toString().padStart(3, '0')
-  const out = `${digits.slice(0, -2)}.${digits.slice(-2)}`
-  return negative && cents !== 0n ? `-${out}` : out
+export function parseQuote(input: string): string {
+  const quote = input.trim()
+  if (!DECIMAL.test(quote) || quote.startsWith('-')) throw new RangeError(`Invalid rate: ${JSON.stringify(input)}`)
+  const { units, scale } = toScaled(quote)
+  if (units === 0n) throw new RangeError('Rate must be greater than zero')
+  if (scale > QUOTE_DECIMALS) throw new RangeError(`Use at most ${QUOTE_DECIMALS} decimals`)
+  if ((quote.split('.')[0] ?? '').replace(/^0+/, '').length > QUOTE_INTEGER_DIGITS) throw new RangeError('Rate is too large')
+  return quote
 }
 
-const RATE_DECIMALS = 6 // fx_rates.rate_to_base is numeric(18,6)
-
 /**
- * People quote "1 USD = 520 CRC"; the database stores CRC → USD (rate_to_base).
- * Inverts the quote exactly in BigInt and rounds half away from zero to 6
- * decimals. Worst case for CRC: ~8 cents on 1,000,000 colones.
+ * An amount in the base currency: amount ÷ quote, where the quote is
+ * "1 base = N foreign". Exact in BigInt, rounded half away from zero to cents,
+ * like the database's round(amount / fx_quote, 2).
  */
-export function invertRate(quote: string): string {
-  if (!DECIMAL.test(quote) || quote.startsWith('-')) throw new RangeError(`Invalid rate: ${JSON.stringify(quote)}`)
-  const q = toScaled(quote)
-  if (q.units === 0n) throw new RangeError('Rate must be greater than zero')
-  if (q.scale > RATE_DECIMALS) throw new RangeError('Use at most 6 decimals')
+export function baseFromQuote(amount: string, quote: string): string {
+  if (!AMOUNT.test(amount)) throw new RangeError(`Not a 2-decimal amount: ${JSON.stringify(amount)}`)
+  const q = toScaled(parseQuote(quote))
+  const a = toScaled(amount)
 
-  // 1 / (units / 10^scale) = 10^scale / units; scaled by 10^6 for the result's decimals.
-  const numerator = 10n ** BigInt(q.scale + RATE_DECIMALS)
-  const micro = (2n * numerator + q.units) / (2n * q.units)
-  const digits = micro.toString().padStart(RATE_DECIMALS + 1, '0')
-  return `${digits.slice(0, -RATE_DECIMALS)}.${digits.slice(-RATE_DECIMALS)}`
+  // cents = (a.units / 10^a.scale) / (q.units / 10^q.scale) × 100
+  const negative = a.units < 0n
+  const numerator = (negative ? -a.units : a.units) * 10n ** BigInt(q.scale + 2)
+  const denominator = q.units * 10n ** BigInt(a.scale)
+  const cents = (2n * numerator + denominator) / (2n * denominator)
+
+  const digits = cents.toString().padStart(3, '0')
+  const out = `${digits.slice(0, -2)}.${digits.slice(-2)}`
+  return negative && cents !== 0n ? `-${out}` : out
 }
 
 /** Exact integer cents. numeric(14,2) fits in 2^53, so Number(cents) stays exact. */

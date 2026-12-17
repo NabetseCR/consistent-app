@@ -52,8 +52,8 @@ describe('RatesSection', () => {
     const region = await renderSection(repo)
     await addRate(region, 'jpy', '150', '2026-12-15')
     expect(rates[0]).toMatchObject({ currency: 'JPY', valid_from: '2026-12-15' })
-    // Stored as 1 JPY = 0.006667 USD (6 places), so the quote reads back as 149.99.
-    expect(await within(region).findByText('1 USD ≈ 149.99 JPY')).toBeInTheDocument()
+    // Stored as typed, so it reads back exactly (the old 6-decimal inverse read back 149.99).
+    expect(await within(region).findByText('1 USD ≈ 150 JPY')).toBeInTheDocument()
   })
 
   it('rejects a code that is not a currency', async () => {
@@ -74,8 +74,8 @@ describe('RatesSection', () => {
     const { repo, rates } = fakeRepo()
     const region = await renderSection(repo)
     await addRate(region, 'CRC', '520', '2026-12-13')
-    expect(rates[0]).toMatchObject({ currency: 'CRC', rate_to_base: '0.001923', valid_from: '2026-12-13' })
-    expect(await within(region).findByText('1 USD ≈ 520.02 CRC')).toBeInTheDocument()
+    expect(rates[0]).toMatchObject({ currency: 'CRC', quote: '520', valid_from: '2026-12-13' })
+    expect(await within(region).findByText('1 USD ≈ 520 CRC')).toBeInTheDocument()
     expect(within(region).getByText('from 2026-12-13')).toBeInTheDocument()
   })
 
@@ -88,7 +88,7 @@ describe('RatesSection', () => {
   it('reports a second rate for the same currency and date', async () => {
     const region = await renderSection(fakeRepo().repo)
     await addRate(region, 'CRC', '520', '2026-12-13')
-    await within(region).findByText('1 USD ≈ 520.02 CRC')
+    await within(region).findByText('1 USD ≈ 520 CRC')
     await addRate(region, 'CRC', '515', '2026-12-13')
     expect(await within(region).findByRole('alert')).toHaveTextContent('already a rate')
   })
