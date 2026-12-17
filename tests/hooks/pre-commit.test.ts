@@ -9,8 +9,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-// Built at runtime: no secret-shaped literal ever lives in this repo.
-const fakeKey = ['sb', 'secret', 'Zx9QpL2mWv7Rt4Nk8Hd3Jf6Bc1'].join('_')
+// Built at runtime from a low-entropy body: it matches the repo's sb_secret_
+// rule, but no secret-shaped literal (or random-looking string that the
+// generic-api-key rule would flag in CI) ever lives in this repo.
+const fakeKey = ['sb', 'secret', 'x'.repeat(26)].join('_')
 const repoRoot = process.cwd()
 let base: string
 
