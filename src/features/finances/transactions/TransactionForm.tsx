@@ -4,11 +4,11 @@ import { Input } from '@/components/ui/input'
 import type { Account } from '../data/accounts-repo'
 import type { Category } from '../data/catalog-repo'
 import type { FxRate } from '../data/rates-repo'
-import type { NewTransaction, TxKind } from '../data/transactions-repo'
+import type { NewTransaction, Transaction, TxKind } from '../data/transactions-repo'
 import type { TripOption } from '../data/trip-options'
 import { currencyChoices } from '../domain/currencies'
 import { rateFor } from '../domain/ledger'
-import { invertRate, parseAmount } from '../domain/money'
+import { amountInput, invertRate, parseAmount } from '../domain/money'
 import { amountErrors } from '../amount-errors'
 
 /** A debt or goal an expense can pay down or fund. Its currency is the expense's currency. */
@@ -31,15 +31,27 @@ type Values = {
   kind: TxKind; amount: string; currency: string; occurred_on: string; category_id: string; account_id: string; link: string; trip_id: string; quote: string; note: string
 }
 
-export function TransactionForm({ options, today, onSubmit }: {
+const linkOf = (t: Transaction) => (t.debt_id ? `debt:${t.debt_id}` : t.goal_id ? `goal:${t.goal_id}` : '')
+
+/**
+ * Logs a new transaction, or edits `initial` in place (Save / Cancel).
+ * An edit keeps the rate the transaction was logged with until the currency
+ * or date changes or another rate is typed: fixing a note never re-prices it.
+ */
+export function TransactionForm({ options, today, onSubmit, initial, onCancel }: {
   options: FormOptions
   today: string
   onSubmit: (tx: NewTransaction) => Promise<void>
+  initial?: Transaction
+  onCancel?: () => void
 }) {
   const locale = navigator.language
-  const defaults: Values = {
-    kind: 'expense', amount: '', currency: options.base, occurred_on: today, category_id: '', account_id: '', link: '', trip_id: '', quote: '', note: '',
-  }
+  const defaults: Values = initial
+    ? {
+        kind: initial.kind, amount: amountInput(initial.amount, locale), currency: initial.currency, occurred_on: initial.occurred_on,
+        category_id: initial.category_id, account_id: initial.account_id ?? '', link: linkOf(initial), trip_id: initial.trip_id ?? '', quote: '', note: initial.note ?? '',
+      }
+    : { kind: 'expense', amount: '', currency: options.base, occurred_on: today, category_id: '', account_id: '', link: '', trip_id: '', quote: '', note: '' }
   const form = useForm<Values>({ defaultValues: defaults })
   const v = useWatch({ control: form.control })
   const account = options.accounts.find((a) => a.id === v.account_id)
@@ -47,8 +59,14 @@ export function TransactionForm({ options, today, onSubmit }: {
   const target = (linkType === 'debt' ? options.debts : linkType === 'goal' ? options.goals : []).find((t) => t.id === linkId)
   // The debt's or goal's currency wins: the database rejects a linked row in any other.
   const currency = target?.currency ?? account?.currency ?? v.currency ?? options.base
-  const prefill = rateFor(options.rates, currency, v.occurred_on ?? today, options.base)
-  const categories = options.categories.filter((c) => c.kind === v.kind && !c.archived_at)
+  const keptRate = initial && currency === initial.currency && v.occurred_on === initial.occurred_on ? initial.fx_rate_to_base : null
+  const prefill = keptRate
+    ? { rate_to_base: keptRate, valid_from: null }
+    : rateFor(options.rates, currency, v.occurred_on ?? today, options.base)
+  // An edit keeps what the row already points to, even if it was archived since.
+  const categories = options.categories.filter((c) => c.kind === v.kind && (!c.archived_at || c.id === initial?.category_id))
+  const accounts = options.accounts.filter((a) => !a.archived_at || a.id === initial?.account_id)
+  const currencies = [...new Set([...currencyChoices(options.base, options.rates), ...(initial ? [initial.currency] : [])])]
   const { errors, isSubmitting } = form.formState
   const error = Object.values(errors)[0]?.message
 
@@ -79,14 +97,14 @@ export function TransactionForm({ options, today, onSubmit }: {
         goal_id: linkType === 'goal' && target ? target.id : null,
         trip_id: values.trip_id || null,
       })
-      form.reset({ ...defaults, kind: values.kind, occurred_on: values.occurred_on, account_id: values.account_id, currency: values.currency })
+      if (!initial) form.reset({ ...defaults, kind: values.kind, occurred_on: values.occurred_on, account_id: values.account_id, currency: values.currency })
     } catch (e) {
       form.setError('root', { message: (e as Error).message })
     }
   })
 
   return (
-    <form aria-label="Log a transaction" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
+    <form aria-label={initial ? 'Edit transaction' : 'Log a transaction'} onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
       <fieldset className="flex gap-4 text-sm">
         <legend className="sr-only">Type</legend>
         {(['expense', 'income'] as const).map((k) => (
@@ -113,7 +131,7 @@ export function TransactionForm({ options, today, onSubmit }: {
           <span className="text-muted-foreground text-sm">{account.currency} from {account.name}</span>
         ) : (
           <select aria-label="Currency" className={selectClass} {...form.register('currency')}>
-            {currencyChoices(options.base, options.rates).map((c) => <option key={c} value={c}>{c}</option>)}
+            {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         )}
         <Input aria-label="Date" type="date" className="h-8 w-40" {...form.register('occurred_on')} />
@@ -125,7 +143,7 @@ export function TransactionForm({ options, today, onSubmit }: {
         </select>
         <select aria-label="Account" className={selectClass} {...form.register('account_id')}>
           <option value="">No account</option>
-          {options.accounts.filter((a) => !a.archived_at).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
         {v.kind === 'expense' && (options.debts.length > 0 || options.goals.length > 0) && (
           <select aria-label="Link" className={selectClass} {...form.register('link')}>
@@ -147,6 +165,11 @@ export function TransactionForm({ options, today, onSubmit }: {
           <span>1 {options.base} =</span>
           <Input aria-label="Rate" inputMode="decimal" className="h-8 w-24" placeholder={prefill ? undefined : '520'} {...form.register('quote')} />
           <span>{currency}</span>
+          {keptRate && (
+            <span className="text-muted-foreground">
+              Keeps the rate it was logged with: 1 {options.base} ≈ {quoteFormat.format(invertRate(keptRate) as Intl.StringNumericLiteral)} {currency}, unless you enter another rate.
+            </span>
+          )}
           {prefill?.valid_from && (
             <span className="text-muted-foreground">
               Uses 1 {options.base} ≈ {quoteFormat.format(invertRate(prefill.rate_to_base) as Intl.StringNumericLiteral)} {currency} from {prefill.valid_from} unless you enter another rate.
@@ -155,7 +178,8 @@ export function TransactionForm({ options, today, onSubmit }: {
         </div>
       )}
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={isSubmitting}>Log</Button>
+        <Button type="submit" size="sm" disabled={isSubmitting}>{initial ? 'Save' : 'Log'}</Button>
+        {onCancel && <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
         {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
       </div>
     </form>

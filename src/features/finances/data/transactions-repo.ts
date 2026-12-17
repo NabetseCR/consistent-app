@@ -29,6 +29,8 @@ export type MonthLedger = { bookId: string; baseCurrency: string; transactions: 
 export type TransactionsRepo = {
   loadMonth(month: string): Promise<MonthLedger>
   add(bookId: string, tx: NewTransaction): Promise<void>
+  /** Replaces every editable field. The book never changes. */
+  update(id: string, tx: NewTransaction): Promise<void>
   remove(id: string): Promise<void>
 }
 
@@ -63,6 +65,11 @@ export function createTransactionsRepo(db: SupabaseClient): TransactionsRepo {
     },
     async add(bookId, tx) {
       check(await db.from('transactions').insert({ book_id: bookId, ...tx }))
+    },
+    async update(id, tx) {
+      // RLS turns a forbidden or missing row into "0 rows updated", not an error.
+      const rows = check<{ id: string }[]>(await db.from('transactions').update(tx).eq('id', id).select('id'))
+      if (rows.length === 0) throw new Error('Could not save: this transaction no longer exists.')
     },
     async remove(id) {
       check(await db.from('transactions').delete().eq('id', id))

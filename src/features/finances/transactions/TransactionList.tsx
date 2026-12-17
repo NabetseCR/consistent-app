@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Category } from '../data/catalog-repo'
 import type { Transaction } from '../data/transactions-repo'
@@ -13,11 +13,14 @@ type Props = {
   base: string
   emptyText: string
   onDelete: (id: string) => Promise<void>
+  /** The inline editor for a row; `close` puts the row back. One row at a time. */
+  renderEditor: (t: Transaction, close: () => void) => ReactNode
 }
 
-export function TransactionList({ transactions, categories, linkNames, tripNames, base, emptyText, onDelete }: Props) {
+export function TransactionList({ transactions, categories, linkNames, tripNames, base, emptyText, onDelete, renderEditor }: Props) {
   const locale = navigator.language
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Unknown category'
 
   if (transactions.length === 0) return <p className="text-muted-foreground text-sm">{emptyText}</p>
@@ -26,6 +29,16 @@ export function TransactionList({ transactions, categories, linkNames, tripNames
       {transactions.map((t) => {
         const amount = formatMoney(t.amount, t.currency, locale)
         const signed = t.kind === 'income' ? `+${amount}` : amount
+        if (editing === t.id) {
+          return (
+            <li key={t.id} className="py-3">
+              <div className="bg-muted/40 rounded-lg border p-3">
+                <p className="text-muted-foreground mb-2 text-xs font-medium">Editing {nameOf(t.category_id)} · {amount}</p>
+                {renderEditor(t, () => setEditing(null))}
+              </div>
+            </li>
+          )
+        }
         return (
           <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
             <span className="font-medium">{nameOf(t.category_id)}</span>
@@ -43,9 +56,22 @@ export function TransactionList({ transactions, categories, linkNames, tripNames
                   <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>Cancel</Button>
                 </>
               ) : (
-                <Button size="sm" variant="ghost" aria-label={`Delete ${nameOf(t.category_id)} ${amount}`} onClick={() => setConfirming(t.id)}>
-                  Delete
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Edit ${nameOf(t.category_id)} ${amount}`}
+                    onClick={() => {
+                      setConfirming(null)
+                      setEditing(t.id)
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <Button size="sm" variant="ghost" aria-label={`Delete ${nameOf(t.category_id)} ${amount}`} onClick={() => setConfirming(t.id)}>
+                    Delete
+                  </Button>
+                </>
               )}
             </span>
           </li>
