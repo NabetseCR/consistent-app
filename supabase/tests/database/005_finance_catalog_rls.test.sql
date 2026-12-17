@@ -46,8 +46,8 @@ select book, who || '-needs', 'needs', 50, owner from books_under_test;
 insert into public.categories (book_id, bucket_id, name, kind, created_by)
 select t.book, bk.id, t.who || '-groceries', 'expense', t.owner
 from books_under_test t join public.buckets bk on bk.book_id = t.book;
-insert into public.fx_rates (book_id, currency, rate_to_base, valid_from, created_by)
-select book, 'CRC', 0.002, date '2026-12-01', owner from books_under_test;
+insert into public.fx_rates (book_id, currency, quote, valid_from, created_by)
+select book, 'CRC', 500, date '2026-12-01', owner from books_under_test;
 
 select id as a_bucket from public.buckets where book_id = :'a_book' \gset
 select id as b_bucket from public.buckets where book_id = :'b_book' \gset
@@ -85,10 +85,10 @@ select throws_ok(format($$ insert into public.buckets (book_id, name, kind, targ
   values (%L, 'a-needs', 'needs', 10, %L) $$, :'a_book', :'a'), '23505', null, 'buckets: name is unique per book');
 select throws_ok(format($$ insert into public.categories (book_id, bucket_id, name, kind, created_by)
   values (%L, %L, 'a-groceries', 'income', %L) $$, :'a_book', :'a_bucket', :'a'), '23505', null, 'categories: name is unique per book');
-select throws_ok(format($$ insert into public.fx_rates (book_id, currency, rate_to_base, valid_from, created_by)
-  values (%L, 'EUR', 0, current_date, %L) $$, :'a_book', :'a'), '23514', null, 'fx_rates: rate_to_base must be > 0');
-select throws_ok(format($$ insert into public.fx_rates (book_id, currency, rate_to_base, valid_from, created_by)
-  values (%L, 'CRC', 0.0021, date '2026-12-01', %L) $$, :'a_book', :'a'), '23505', null, 'fx_rates: one rate per currency per day');
+select throws_ok(format($$ insert into public.fx_rates (book_id, currency, quote, valid_from, created_by)
+  values (%L, 'EUR', 0, current_date, %L) $$, :'a_book', :'a'), '23514', null, 'fx_rates: quote must be > 0');
+select throws_ok(format($$ insert into public.fx_rates (book_id, currency, quote, valid_from, created_by)
+  values (%L, 'CRC', 476, date '2026-12-01', %L) $$, :'a_book', :'a'), '23505', null, 'fx_rates: one rate per currency per day');
 
 -- ---------- as A with MFA (aal2) ----------
 select pg_temp.act_as(:'a', 'aal2');
@@ -109,7 +109,7 @@ select throws_ok(format($$ insert into public.buckets (book_id, name, kind) valu
   '42501', null, 'buckets: A cannot insert into B''s book');
 select throws_ok(format($$ insert into public.categories (book_id, bucket_id, name, kind) values (%L, %L, 'x', 'expense') $$, :'b_book', :'b_bucket'),
   '42501', null, 'categories: A cannot insert into B''s book');
-select throws_ok(format($$ insert into public.fx_rates (book_id, currency, rate_to_base, valid_from) values (%L, 'EUR', 1.1, current_date) $$, :'b_book'),
+select throws_ok(format($$ insert into public.fx_rates (book_id, currency, quote, valid_from) values (%L, 'EUR', 0.9, current_date) $$, :'b_book'),
   '42501', null, 'fx_rates: A cannot insert into B''s book');
 
 select throws_ok(

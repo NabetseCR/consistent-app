@@ -41,9 +41,9 @@ insert into public.savings_goals (book_id, name, target_amount, target_date, cur
 insert into public.savings_goals (book_id, name, target_amount, target_date, currency, created_by)
   values (:'book', 'Emergency', 900000, date '2027-06-01', 'CRC', :'a') returning id as crc_goal \gset
 
--- The car payment: one CRC expense in Car, linked to the loan (rate 0.002 -> $400).
-insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_rate_to_base, category_id, debt_id, created_by)
-  values (:'book', 'expense', date '2026-12-05', 200000, 'CRC', 0.002, :'car', :'debt', :'a');
+-- The car payment: one CRC expense in Car, linked to the loan (1 USD = 500 CRC -> $400).
+insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_quote, category_id, debt_id, created_by)
+  values (:'book', 'expense', date '2026-12-05', 200000, 'CRC', 500, :'car', :'debt', :'a');
 -- An extra payment logged the old way still counts.
 insert into public.transactions (book_id, kind, occurred_on, amount, currency, debt_id, created_by)
   values (:'book', 'debt_payment', date '2026-12-20', 100000, 'CRC', :'debt', :'a');
