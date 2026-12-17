@@ -1,0 +1,92 @@
+name: Back up prod database
+
+# Daily encrypted dump of prod to a private Cloudflare R2 bucket (SPEC §4).
+# Setup, retention and restore: docs/runbooks/backups.md.
+#
+# - Connects with the database URL (session pooler; runners are IPv4-only).
+#   No Supabase access token is used: this job never calls the Management API.
+# - The dump holds TOTP secrets (auth.mfa_factors) and refresh tokens. It is
+#   encrypted to an age PUBLIC key before upload. The private key lives only in
+#   the owner's password manager, so CI can write backups but never read them.
+# - Only main runs it: the "backup" environment is limited to main, and the
+#   `if` below repeats that, so no branch or PR ever gets these secrets.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: backup
+    timeout-minutes: 20
+    # Explicit bash = -eo pipefail. The default (bash -e) would let a failed
+    # `tar` in `tar | age` pass and upload a truncated backup.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      # The three files Supabase's restore guide expects, in its documented form.
+      # Data only for the schemas that hold app data: Supabase locks some of its
+      # own Storage tables, and their rows would abort a restore (found in the
+      # restore rehearsal). check-backup.ts fails the run if a migration ever
+      # adds a table outside these schemas.
+      - name: Dump roles, schema and data
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          DUMP_DIR="$RUNNER_TEMP/dump"
+          mkdir -p "$DUMP_DIR"
+          pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" --role-only -f "$DUMP_DIR/roles.sql"
+          pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$DUMP_DIR/schema.sql"
+          pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy --schema auth,public,private -f "$DUMP_DIR/data.sql"
+
+      - name: Check the dump is complete
+        run: node scripts/check-backup.ts dump "$RUNNER_TEMP/dump"
+
+      - name: Encrypt
+        env:
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+        run: |
+          stamp=$(date -u +%Y%m%dT%H%M%SZ)
+          file="consistent-app-prod-$stamp.tar.gz.age"
+          tar -C "$RUNNER_TEMP/dump" -czf - roles.sql schema.sql data.sql | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/$file"
+          rm -rf "$RUNNER_TEMP/dump"
+          echo "BACKUP_FILE=$RUNNER_TEMP/$file" >> "$GITHUB_ENV"
+          echo "BACKUP_KEY=prod/${stamp:0:4}/${stamp:4:2}/$file" >> "$GITHUB_ENV"
+
+      - name: Refuse anything that is not ciphertext
+        run: node scripts/check-backup.ts encrypted "$BACKUP_FILE"
+
+      # aws CLI is preinstalled on ubuntu runners. R2 speaks the S3 API.
+      - name: Upload to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: |
+          aws s3 cp "$BACKUP_FILE" "s3://$R2_BUCKET/$BACKUP_KEY" --endpoint-url "$R2_ENDPOINT" --no-progress
+          aws s3api head-object --bucket "$R2_BUCKET" --key "$BACKUP_KEY" --endpoint-url "$R2_ENDPOINT" \
+            --query '{size: ContentLength, modified: LastModified}'
