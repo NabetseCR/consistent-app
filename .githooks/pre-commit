@@ -5,28 +5,55 @@
 # Supabase `sb_secret_` keys (verified 2026-12-11), and CI gitleaks only runs
 # after the key is already public. Same rules as CI: .gitleaks.toml.
 #
+# How: the host's git writes the STAGED version of every added or changed file
+# into a temp folder (paths kept, so the config's path allowlist still applies),
+# and gitleaks scans that folder. git never runs inside the scanner, so plain
+# checkouts and `git worktree`s behave the same. (Scanning in gitleaks' own git
+# mode found nothing in a worktree, whose .git file points at a host path the
+# container cannot see, and still exited 0.)
+#
 # Installed by `pnpm install` (scripts/install-git-hooks.ts).
-# Fails CLOSED: no scanner available means no commit.
+# Fails CLOSED: any step that fails, or no scanner available, means no commit.
 set -u
 
 GITLEAKS_IMAGE='ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f'
-SCAN='git --pre-commit --staged --redact --no-banner --config .gitleaks.toml'
+
+refuse() {
+  echo "pre-commit: $1, commit refused." >&2
+  exit 1
+}
+
+root=$(git rev-parse --show-toplevel) || refuse 'not inside a git work tree'
+config="$root/.gitleaks.toml"
+[ -f "$config" ] || refuse "no $config"
+
+tmp=$(mktemp -d) || refuse 'could not create a temp folder'
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+mkdir "$tmp/staged" || refuse 'could not create a temp folder'
+
+git diff --cached --name-only --diff-filter=ACMR -z >"$tmp/list" || refuse 'could not list the staged files'
+[ -s "$tmp/list" ] || exit 0 # only deletions: nothing new to scan
+git checkout-index --stdin -z --prefix="$tmp/staged/" <"$tmp/list" || refuse 'could not export the staged files'
 
 if command -v gitleaks >/dev/null 2>&1; then
-  # shellcheck disable=SC2086
-  exec gitleaks $SCAN
+  gitleaks dir "$tmp/staged" --config "$config" --redact --no-banner || refuse 'gitleaks found a secret or failed'
+  exit 0
 fi
 
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  root=$(git rev-parse --show-toplevel)
-  # Git Bash on Windows: hand Docker a Windows path and stop MSYS from
+  staged="$tmp/staged"
+  # Git Bash on Windows: hand Docker Windows paths and stop MSYS from
   # rewriting the container paths.
-  if command -v cygpath >/dev/null 2>&1; then root=$(cygpath -w "$root"); fi
-  # shellcheck disable=SC2086
-  MSYS_NO_PATHCONV=1 exec docker run --rm \
-    -v "$root:/repo" -w /repo \
-    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
-    "$GITLEAKS_IMAGE" $SCAN
+  if command -v cygpath >/dev/null 2>&1; then
+    staged=$(cygpath -w "$staged")
+    config=$(cygpath -w "$config")
+  fi
+  MSYS_NO_PATHCONV=1 docker run --rm \
+    -v "$staged:/scan:ro" -v "$config:/gitleaks.toml:ro" \
+    "$GITLEAKS_IMAGE" dir /scan --config /gitleaks.toml --redact --no-banner ||
+    refuse 'gitleaks found a secret or failed'
+  exit 0
 fi
 
 cat >&2 <<'EOF'

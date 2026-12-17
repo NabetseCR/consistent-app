@@ -5,3 +5,8 @@
 # e2e dev server. Not a credential (publishable keys are public by design, and
 # this one never existed). Replaced with a non-key-shaped value in the next commit.
 0c8ca9f20548d48b9521edb5a17c89a91a04810b:playwright.config.ts:generic-api-key:23
+
+# 2026-12-17: fake key for the pre-commit hook tests, built at runtime from a
+# random-looking body that the generic rule flagged. Never a credential. Replaced
+# with a low-entropy body ('x'.repeat(26)) in the next commit.
+734303d635146f4a8746d9dcf0a2ae2124911be9:tests/hooks/pre-commit.test.ts:generic-api-key:13
