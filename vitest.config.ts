@@ -13,7 +13,7 @@ export default defineConfig({
           name: 'unit',
           globals: true,
           environment: 'jsdom',
-          include: ['src/**/*.test.{ts,tsx}', 'config/**/*.test.ts', 'scripts/**/*.test.ts', 'supabase/functions/_shared/**/*.test.ts', 'tests/pwa/**/*.test.ts'],
+          include: ['src/**/*.test.{ts,tsx}', 'config/**/*.test.ts', 'scripts/**/*.test.ts', 'supabase/functions/_shared/**/*.test.ts', 'tests/pwa/**/*.test.ts', 'tests/hooks/**/*.test.ts'],
           setupFiles: ['src/test/setup.ts'],
         },
       },
