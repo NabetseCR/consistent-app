@@ -18,7 +18,7 @@ winget install FiloSottile.age
 age-keygen -o backup-key.txt
 ```
 
-Save the whole file contents (both lines) in your password manager as **ConsistentApp backup key**, then delete `backup-key.txt`. The line starting `age1…` is the public key. It is not secret and goes into step 4.
+Save the whole file contents in your password manager as **ConsistentApp backup key**, then delete `backup-key.txt`. The `# public key: age1pq1…` line is the public key. It is long, post-quantum (the default since age 1.4.0), not secret, and goes into step 4. CI installs age 1.4.0 too; older versions, like Ubuntu's apt package, cannot encrypt to it.
 
 ### 2. R2 bucket
 
