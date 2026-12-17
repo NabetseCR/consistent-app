@@ -48,7 +48,7 @@ insert into public.budgets (book_id, month, created_by) values (:'book', date '2
 insert into public.budget_lines (book_id, budget_id, category_id, planned_amount, created_by)
   values (:'book', :'nov', :'food', 90000, :'a');
 
-insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_rate_to_base, category_id, created_by) values
+insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_quote, category_id, created_by) values
   (:'book', 'income',  date '2026-12-01', 200000, 'CRC', 1, :'salary', :'a'),
   (:'book', 'expense', date '2026-12-03', 30000,  'CRC', 1, :'food',   :'a'),
   (:'book', 'expense', date '2026-12-05', 1000,   'CRC', 1, :'fun',    :'a');

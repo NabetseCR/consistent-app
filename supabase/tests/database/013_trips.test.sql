@@ -154,9 +154,9 @@ select throws_ok(
   '23505', null, 'one planned amount per category per trip');
 
 -- 20,000 CRC + 100 USD at 500 in Food; 5,000 CRC in Fun (unplanned); one Food expense not on the trip.
-insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_rate_to_base, category_id, trip_id) values
+insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_quote, category_id, trip_id) values
   (:'book', 'expense', :'today', 20000, 'CRC', 1,   :'food', :'japan'),
-  (:'book', 'expense', :'today', 100,   'USD', 500, :'food', :'japan'),
+  (:'book', 'expense', :'today', 100,   'USD', 0.002, :'food', :'japan'),
   (:'book', 'expense', :'today', 5000,  'CRC', 1,   :'fun',  :'japan'),
   (:'book', 'expense', :'today', 999,   'CRC', 1,   :'food', null);
 select results_eq(

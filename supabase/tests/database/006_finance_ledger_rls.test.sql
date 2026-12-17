@@ -129,17 +129,17 @@ select throws_ok(format($$ insert into public.debts (book_id, name, kind, starti
   '23514', null, 'debts: ends_on cannot be before starts_on');
 
 with t as (
-  insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_rate_to_base, category_id, created_by)
-  values (:'a_book', 'expense', date '2026-12-06', 50, 'USD', 500, :'a_cat', :'a') returning amount_base
+  insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_quote, category_id, created_by)
+  values (:'a_book', 'expense', date '2026-12-06', 50, 'USD', 0.002, :'a_cat', :'a') returning amount_base
 )
-select is((select amount_base from t), 25000.00::numeric(14,2), 'amount_base = round(amount * fx_rate_to_base, 2): 50 at 500 is 25000.00');
+select is((select amount_base from t), 25000.00::numeric(14,2), 'amount_base = round(amount / fx_quote, 2): 50 USD at 1 CRC = 0.002 USD is 25000.00');
 
 -- ---------- goal/debt payments stay in the goal's or debt's currency ----------
-select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_rate_to_base, debt_id, created_by)
-  values (%L, 'debt_payment', current_date, 10, 'USD', 500, %L, %L) $$, :'a_book', :'a_debt', :'a'),
+select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_quote, debt_id, created_by)
+  values (%L, 'debt_payment', current_date, 10, 'USD', 0.002, %L, %L) $$, :'a_book', :'a_debt', :'a'),
   '23514', null, 'a USD payment to a CRC debt is rejected');
-select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_rate_to_base, goal_id, created_by)
-  values (%L, 'goal_contribution', current_date, 10, 'USD', 500, %L, %L) $$, :'a_book', :'a_goal', :'a'),
+select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_quote, goal_id, created_by)
+  values (%L, 'goal_contribution', current_date, 10, 'USD', 0.002, %L, %L) $$, :'a_book', :'a_goal', :'a'),
   '23514', null, 'a USD contribution to a CRC goal is rejected');
 select lives_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, debt_id, created_by)
   values (%L, 'debt_payment', current_date, 500, 'CRC', %L, %L) $$, :'a_book', :'a_debt', :'a'),

@@ -40,13 +40,13 @@ insert into public.budgets (book_id, month, created_by) values (:'book', date '2
   returning id as budget \gset
 insert into public.budget_lines (book_id, budget_id, category_id, planned_amount, created_by)
   values (:'book', :'budget', :'food', 100000, :'a');
-insert into public.fx_rates (book_id, currency, rate_to_base, valid_from, created_by)
-  values (:'book', 'USD', 500, date '2026-12-01', :'a');
+insert into public.fx_rates (book_id, currency, quote, valid_from, created_by)
+  values (:'book', 'USD', 0.002, date '2026-12-01', :'a');
 
 -- SPEC #5: 30,000 CRC + 50 USD at 500 = 55,000 spent of a 100,000 Food budget.
-insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_rate_to_base, category_id, created_by) values
+insert into public.transactions (book_id, kind, occurred_on, amount, currency, fx_quote, category_id, created_by) values
   (:'book', 'expense', date '2026-12-03', 30000, 'CRC', 1,   :'food',   :'a'),
-  (:'book', 'expense', date '2026-12-10', 50,    'USD', 500, :'food',   :'a'),
+  (:'book', 'expense', date '2026-12-10', 50,    'USD', 0.002, :'food', :'a'),
   (:'book', 'expense', date '2026-12-11', 1000,  'CRC', 1,   :'fun',    :'a'),
   (:'book', 'income',  date '2026-12-01', 200000,'CRC', 1,   :'salary', :'a'),
   (:'book', 'expense', date '2026-11-30', 999,   'CRC', 1,   :'food',   :'a'); -- previous month: must not count
@@ -110,7 +110,7 @@ select is((select remaining from public.debt_balance where debt_id = :'debt'), 4
 select is((select installments_left from public.debt_balance where debt_id = :'debt'), 9,
   'debt_balance: 4,500 at 500 a month is 9 installments left');
 
-update public.fx_rates set rate_to_base = 600 where book_id = :'book' and currency = 'USD';
+update public.fx_rates set quote = 0.001667 where book_id = :'book' and currency = 'USD';
 select is((select spent from public.budget_vs_actual where month = '2026-12-01' and category_id = :'food'),
   55000.00, 'changing an fx_rates row does not change past totals');
 
