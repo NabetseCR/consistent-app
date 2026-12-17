@@ -10,7 +10,7 @@ import type { RatesRepo } from '../data/rates-repo'
 import type { Transaction, TransactionsRepo } from '../data/transactions-repo'
 import type { TripOptionsRepo } from '../data/trip-options'
 import { monthBounds } from '@/lib/month'
-import { toBase } from '../domain/money'
+import { baseFromQuote } from '../domain/money'
 import { TransactionsPage } from './TransactionsPage'
 
 const unused = async () => {
@@ -27,14 +27,14 @@ function fakes() {
     },
     // Same derivation as the generated column: round(amount * rate, 2).
     add: async (_book, tx) => {
-      stored.unshift({ ...tx, id: `t-${stored.length + 1}`, amount_base: toBase(tx.amount, tx.fx_rate_to_base) })
+      stored.unshift({ ...tx, id: `t-${stored.length + 1}`, amount_base: baseFromQuote(tx.amount, tx.fx_quote) })
     },
     remove: async (id) => {
       stored.splice(stored.findIndex((t) => t.id === id), 1)
     },
     update: async (id, tx) => {
       const i = stored.findIndex((t) => t.id === id)
-      stored[i] = { ...tx, id, amount_base: toBase(tx.amount, tx.fx_rate_to_base) }
+      stored[i] = { ...tx, id, amount_base: baseFromQuote(tx.amount, tx.fx_quote) }
     },
   }
   const catalog: CatalogRepo = {
@@ -60,7 +60,7 @@ function fakes() {
     load: async () => ({
       bookId: 'book-1',
       baseCurrency: 'USD',
-      rates: [{ id: 'r1', currency: 'CRC', rate_to_base: '0.001923', valid_from: '2026-12-01' }],
+      rates: [{ id: 'r1', currency: 'CRC', quote: '520', valid_from: '2026-12-01' }],
     }),
     add: unused,
   }
@@ -123,8 +123,8 @@ describe('TransactionsPage', () => {
         bookId: 'book-1',
         baseCurrency: 'USD',
         rates: [
-          { id: 'r1', currency: 'CRC', rate_to_base: '0.001923', valid_from: '2026-12-01' },
-          { id: 'r2', currency: 'JPY', rate_to_base: '0.006667', valid_from: '2026-12-01' },
+          { id: 'r1', currency: 'CRC', quote: '520', valid_from: '2026-12-01' },
+          { id: 'r2', currency: 'JPY', quote: '150', valid_from: '2026-12-01' },
         ],
       }),
     }
@@ -136,7 +136,7 @@ describe('TransactionsPage', () => {
     await userEvent.type(within(form).getByLabelText('Amount'), '3000')
     await userEvent.selectOptions(within(form).getByLabelText('Currency'), 'JPY')
     await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
-    expect(stored.at(-1)).toMatchObject({ currency: 'JPY', amount: '3000.00', fx_rate_to_base: '0.006667' })
+    expect(stored.at(-1)).toMatchObject({ currency: 'JPY', amount: '3000.00', fx_quote: '150' })
     expect(await within(screen.getByRole('list', { name: 'Transactions' })).findByText("¥3,000.00")).toBeInTheDocument()
   })
 
@@ -144,11 +144,11 @@ describe('TransactionsPage', () => {
     const { form, stored } = await renderPage()
     await userEvent.type(within(form).getByLabelText('Amount'), '25,000')
     await userEvent.selectOptions(within(form).getByLabelText('Currency'), 'CRC')
-    expect(form).toHaveTextContent('Uses 1 USD ≈ 520.02 CRC from 2026-12-01')
+    expect(form).toHaveTextContent('Uses 1 USD ≈ 520 CRC from 2026-12-01')
     await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
     await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
 
-    expect(stored[0]).toMatchObject({ kind: 'expense', amount: '25000.00', currency: 'CRC', fx_rate_to_base: '0.001923', occurred_on: '2026-12-13' })
+    expect(stored[0]).toMatchObject({ kind: 'expense', amount: '25000.00', currency: 'CRC', fx_quote: '520', occurred_on: '2026-12-13' })
     const list = screen.getByRole('list', { name: 'Transactions' })
     expect(await within(list).findByText('Food')).toBeInTheDocument()
     expect(within(list).getByText(/CRC\s25,000\.00/)).toBeInTheDocument()
@@ -179,7 +179,7 @@ describe('TransactionsPage', () => {
     await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
     await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
 
-    expect(stored[0]).toMatchObject({ currency: 'CRC', debt_id: 'd-car', goal_id: null, fx_rate_to_base: '0.001923' })
+    expect(stored[0]).toMatchObject({ currency: 'CRC', debt_id: 'd-car', goal_id: null, fx_quote: '520' })
     const list = screen.getByRole('list', { name: 'Transactions' })
     expect(await within(list).findByText('Pays Car loan')).toBeInTheDocument()
   })
@@ -237,7 +237,7 @@ describe('TransactionsPage', () => {
     await userEvent.type(within(form).getByLabelText('Rate'), '58.5')
     await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
     expect(await screen.findByText('≈ $1.71')).toBeInTheDocument()
-    expect(stored[0]?.fx_rate_to_base).toBe('0.017094')
+    expect(stored[0]?.fx_quote).toBe('58.5')
   })
 
   it('moves between months and deletes after confirming', async () => {
@@ -258,9 +258,9 @@ describe('TransactionsPage', () => {
   })
 })
 
-/** A CRC expense logged at an older rate than the one the rates list now offers (0.001923). */
+/** A CRC expense logged at an older rate than the one the rates list now offers (520). */
 const logged: Transaction = {
-  id: 't-old', kind: 'expense', occurred_on: '2026-12-05', amount: '5000.00', currency: 'CRC', fx_rate_to_base: '0.002000',
+  id: 't-old', kind: 'expense', occurred_on: '2026-12-05', amount: '5000.00', currency: 'CRC', fx_quote: '500',
   amount_base: '10.00', category_id: 'c-food', account_id: null, debt_id: null, goal_id: null, trip_id: null, note: 'lunch',
 }
 
@@ -296,14 +296,14 @@ describe('TransactionsPage editing', () => {
     expect(within(editor).getByText(/Keeps the rate it was logged with/)).toBeInTheDocument()
     await userEvent.type(within(editor).getByLabelText('Note'), ' with Ana')
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }))
-    expect(stored[0]).toMatchObject({ fx_rate_to_base: '0.002000', amount_base: '10.00', note: 'lunch with Ana' })
+    expect(stored[0]).toMatchObject({ fx_quote: '500', amount_base: '10.00', note: 'lunch with Ana' })
   })
 
   it('uses a rate typed while editing', async () => {
     const { editor, stored } = await openEditor(logged)
     await userEvent.type(within(editor).getByLabelText('Rate'), '625')
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }))
-    expect(stored[0]).toMatchObject({ fx_rate_to_base: '0.001600', amount_base: '8.00' })
+    expect(stored[0]).toMatchObject({ fx_quote: '625', amount_base: '8.00' })
   })
 
   it('keeps an archived category, account and goal instead of silently dropping them', async () => {
@@ -316,7 +316,7 @@ describe('TransactionsPage editing', () => {
       }),
     }
     const archived: Transaction = {
-      ...logged, currency: 'USD', fx_rate_to_base: '1', amount: '20.00', amount_base: '20.00',
+      ...logged, currency: 'USD', fx_quote: '1', amount: '20.00', amount_base: '20.00',
       category_id: 'c-old', account_id: 'a-closed', goal_id: 'g-old', trip_id: 't-gone',
     }
     const { editor, stored } = await openEditor(archived, f)

@@ -19,12 +19,12 @@ test('a yen expense linked to a trip counts in its budget in the home currency',
   if (await starter.isVisible()) await starter.click()
   await expect(page.getByRole('region', { name: 'Needs' }).getByText('Food')).toBeVisible()
 
-  // 1 USD = 150 JPY, stored as 1 JPY = 0.006667 USD. An earlier run may have added it today.
+  // 1 USD = 150 JPY, stored as typed. An earlier run may have added it today.
   const rates = page.getByRole('region', { name: 'Exchange rates' })
   await rates.getByLabel('Rate', { exact: true }).fill('150')
   await rates.getByLabel('Rate currency').fill('JPY')
   await rates.getByRole('button', { name: 'Add rate' }).click()
-  await expect(rates.getByText('1 USD ≈ 149.99 JPY').first()).toBeVisible()
+  await expect(rates.getByText('1 USD ≈ 150 JPY').first()).toBeVisible()
 
   await main.getByRole('link', { name: 'Trips' }).click()
   const newTrip = page.getByRole('form', { name: 'New trip' })
@@ -54,7 +54,7 @@ test('a yen expense linked to a trip counts in its budget in the home currency',
   await form.getByRole('button', { name: 'Log' }).click()
   await expect(page.getByRole('list', { name: 'Transactions' }).getByText(`Trip: ${name}`)).toBeVisible()
 
-  // ¥3,000 × 0.006667 = $20.00, converted by Postgres (amount_base) and summed by trip_budget.
+  // ¥3,000 ÷ 150 = $20.00, converted by Postgres (amount_base) and summed by trip_budget.
   await page.goto(tripUrl)
   await expect(budget.getByText('$20.00 spent of $300.00 planned')).toBeVisible()
   await expect(budget.getByRole('meter', { name: 'Food' })).toHaveAttribute('aria-valuetext', '$20.00 of $300.00')

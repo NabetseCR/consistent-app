@@ -10,7 +10,8 @@ export type Transaction = {
   occurred_on: string
   amount: string
   currency: string
-  fx_rate_to_base: string
+  /** "1 base = <fx_quote> currency", as typed; amount_base = amount / fx_quote. */
+  fx_quote: string
   amount_base: string
   category_id: string
   account_id: string | null
@@ -36,7 +37,7 @@ export type TransactionsRepo = {
 
 // ::text keeps numeric exact; PostgREST would otherwise send floats.
 const txColumns =
-  'id, kind, occurred_on, amount::text, currency, fx_rate_to_base::text, amount_base::text, category_id, account_id, debt_id, goal_id, trip_id, note'
+  'id, kind, occurred_on, amount::text, currency, fx_quote::text, amount_base::text, category_id, account_id, debt_id, goal_id, trip_id, note'
 const summaryColumns = 'income::text, planned_total::text, spent_total::text, unallocated::text'
 
 export function createTransactionsRepo(db: SupabaseClient): TransactionsRepo {

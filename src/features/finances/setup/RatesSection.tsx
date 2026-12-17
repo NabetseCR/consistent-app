@@ -9,13 +9,13 @@ import { Input } from '@/components/ui/input'
 import type { FxRate, RatesRepo } from '../data/rates-repo'
 import { financeKeys } from '../data/query-keys'
 import { allCurrencyCodes, isCurrencyCode } from '../domain/currencies'
-import { invertRate } from '../domain/money'
+import { parseQuote } from '../domain/money'
 
 const ratesKey = financeKeys.rates
-const quoteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+const quoteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 })
 
-/** "1 USD ≈ 520.02 CRC": the stored rate inverted back, formatted from the exact string. */
-const quoteOf = (r: FxRate) => quoteFormat.format(invertRate(r.rate_to_base) as Intl.StringNumericLiteral)
+/** "1 USD ≈ 520 CRC": the rate exactly as typed, formatted from the exact string. */
+const quoteOf = (r: FxRate) => quoteFormat.format(r.quote as Intl.StringNumericLiteral)
 
 export function RatesSection({ repo }: { repo: RatesRepo }) {
   const queryClient = useQueryClient()
@@ -68,7 +68,7 @@ const rateSchema = (base: string) =>
       .refine((c) => c !== base, `${base} is your home currency. Pick another one.`),
     quote: z.string().trim().transform((quote, ctx) => {
       try {
-        return invertRate(quote)
+        return parseQuote(quote)
       } catch {
         ctx.addIssue({ code: 'custom', message: 'Enter a rate greater than 0, like 520 or 58.5.' })
         return z.NEVER
@@ -86,7 +86,7 @@ function AddRateForm({ base, onAdd }: { base: string; onAdd: (input: Omit<FxRate
   const error = errors.currency?.message ?? errors.quote?.message ?? errors.valid_from?.message ?? errors.root?.message
   const submit = form.handleSubmit(async ({ currency, quote, valid_from }) => {
     try {
-      await onAdd({ currency, rate_to_base: quote, valid_from })
+      await onAdd({ currency, quote, valid_from })
       form.reset({ ...defaultValues, currency })
     } catch (e) {
       form.setError('root', { message: (e as Error).message })

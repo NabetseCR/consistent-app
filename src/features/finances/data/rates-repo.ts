@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { check, personalBook } from './db'
 
-/** rate_to_base: 1 unit of `currency` in the book's base currency, as an exact decimal string. */
-export type FxRate = { id: string; currency: string; rate_to_base: string; valid_from: string }
+/** quote: "1 base = <quote> currency", exactly as typed, as an exact decimal string. */
+export type FxRate = { id: string; currency: string; quote: string; valid_from: string }
 
 /** Port for the Exchange rates section. Rates only prefill transactions; history never changes. */
 export type RatesRepo = {
@@ -18,7 +18,7 @@ export function createRatesRepo(db: SupabaseClient): RatesRepo {
       const rates = check<FxRate[]>(
         await db
           .from('fx_rates')
-          .select('id, currency, rate_to_base::text, valid_from')
+          .select('id, currency, quote::text, valid_from')
           .eq('book_id', book.id)
           .order('valid_from', { ascending: false }),
       )

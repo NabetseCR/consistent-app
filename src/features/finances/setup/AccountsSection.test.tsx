@@ -24,7 +24,7 @@ const ratesRepo = (currencies: string[] = []): RatesRepo => ({
   load: async () => ({
     bookId: 'book-1',
     baseCurrency: 'USD',
-    rates: currencies.map((currency, i) => ({ id: `r${i}`, currency, rate_to_base: '0.01', valid_from: '2026-12-01' })),
+    rates: currencies.map((currency, i) => ({ id: `r${i}`, currency, quote: '100', valid_from: '2026-12-01' })),
   }),
   add: async () => {},
 })

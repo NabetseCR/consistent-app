@@ -17,7 +17,7 @@ const rates: RatesRepo = {
   load: async () => ({
     bookId: 'book-1',
     baseCurrency: 'CRC',
-    rates: [{ id: 'r1', currency: 'JPY', rate_to_base: '3.5', valid_from: '2026-12-01' }],
+    rates: [{ id: 'r1', currency: 'JPY', quote: '0.3', valid_from: '2026-12-01' }],
   }),
   add: async () => {},
 }
