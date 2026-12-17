@@ -32,6 +32,10 @@ function fakes() {
     remove: async (id) => {
       stored.splice(stored.findIndex((t) => t.id === id), 1)
     },
+    update: async (id, tx) => {
+      const i = stored.findIndex((t) => t.id === id)
+      stored[i] = { ...tx, id, amount_base: toBase(tx.amount, tx.fx_rate_to_base) }
+    },
   }
   const catalog: CatalogRepo = {
     load: async () => ({
@@ -251,5 +255,102 @@ describe('TransactionsPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Food $12.50' }))
     await userEvent.click(screen.getByRole('button', { name: 'Confirm delete' }))
     expect(await screen.findByText('No transactions in December 2026.')).toBeInTheDocument()
+  })
+})
+
+/** A CRC expense logged at an older rate than the one the rates list now offers (0.001923). */
+const logged: Transaction = {
+  id: 't-old', kind: 'expense', occurred_on: '2026-12-05', amount: '5000.00', currency: 'CRC', fx_rate_to_base: '0.002000',
+  amount_base: '10.00', category_id: 'c-food', account_id: null, debt_id: null, goal_id: null, trip_id: null, note: 'lunch',
+}
+
+async function openEditor(seed: Transaction, f = fakes()) {
+  f.stored.push(structuredClone(seed))
+  await renderPage(f)
+  const list = screen.getByRole('list', { name: 'Transactions' })
+  const [edit] = await within(list).findAllByRole('button', { name: /^Edit / })
+  await userEvent.click(edit!)
+  return { ...f, list, editor: within(list).getByRole('form', { name: 'Edit transaction' }) }
+}
+
+describe('TransactionsPage editing', () => {
+  it('edits a transaction in its row, pre-filled, and saves it', async () => {
+    const { editor, stored, list } = await openEditor(logged)
+    expect(within(editor).getByLabelText('Amount')).toHaveValue('5000.00')
+    expect(within(editor).getByLabelText('Date')).toHaveValue('2026-12-05')
+    expect(within(editor).getByLabelText('Category')).toHaveValue('c-food')
+    expect(within(editor).getByLabelText('Note')).toHaveValue('lunch')
+
+    await userEvent.clear(within(editor).getByLabelText('Amount'))
+    await userEvent.type(within(editor).getByLabelText('Amount'), '6000')
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+
+    expect(stored).toHaveLength(1)
+    expect(stored[0]).toMatchObject({ id: 't-old', amount: '6000.00', note: 'lunch' })
+    expect(await within(list).findByText(/6,000\.00/)).toBeInTheDocument()
+    expect(within(list).queryByRole('form', { name: 'Edit transaction' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the rate it was logged with, so fixing a note never re-prices it', async () => {
+    const { editor, stored } = await openEditor(logged)
+    expect(within(editor).getByText(/Keeps the rate it was logged with/)).toBeInTheDocument()
+    await userEvent.type(within(editor).getByLabelText('Note'), ' with Ana')
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+    expect(stored[0]).toMatchObject({ fx_rate_to_base: '0.002000', amount_base: '10.00', note: 'lunch with Ana' })
+  })
+
+  it('uses a rate typed while editing', async () => {
+    const { editor, stored } = await openEditor(logged)
+    await userEvent.type(within(editor).getByLabelText('Rate'), '625')
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+    expect(stored[0]).toMatchObject({ fx_rate_to_base: '0.001600', amount_base: '8.00' })
+  })
+
+  it('keeps an archived category, account and goal instead of silently dropping them', async () => {
+    const f = fakes()
+    f.repos.accounts = {
+      ...f.repos.accounts,
+      load: async () => ({
+        bookId: 'book-1',
+        accounts: [{ id: 'a-closed', name: 'Old card', currency: 'USD', kind: 'credit', archived_at: '2026-06-01' }],
+      }),
+    }
+    const archived: Transaction = {
+      ...logged, currency: 'USD', fx_rate_to_base: '1', amount: '20.00', amount_base: '20.00',
+      category_id: 'c-old', account_id: 'a-closed', goal_id: 'g-old', trip_id: 't-gone',
+    }
+    const { editor, stored } = await openEditor(archived, f)
+    expect(within(editor).getByLabelText('Category')).toHaveValue('c-old')
+    expect(within(editor).getByLabelText('Account')).toHaveValue('a-closed')
+    expect(within(editor).getByLabelText('Link')).toHaveValue('goal:g-old')
+    expect(within(editor).getByLabelText('Trip')).toHaveValue('t-gone')
+
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+    expect(stored[0]).toMatchObject({ category_id: 'c-old', account_id: 'a-closed', goal_id: 'g-old', trip_id: 't-gone' })
+  })
+
+  it('cancels without saving, and only one row is edited at a time', async () => {
+    const f = fakes()
+    f.stored.push({ ...logged, id: 't-2', note: 'second' })
+    const { editor, stored, list } = await openEditor(logged, f)
+    await userEvent.clear(within(editor).getByLabelText('Amount'))
+    await userEvent.type(within(editor).getByLabelText('Amount'), '1')
+    await userEvent.click(within(editor).getByRole('button', { name: 'Cancel' }))
+    expect(stored.map((t) => t.amount)).toEqual(['5000.00', '5000.00'])
+    expect(within(list).queryByRole('form', { name: 'Edit transaction' })).not.toBeInTheDocument()
+
+    const [first, second] = within(list).getAllByRole('button', { name: /^Edit / })
+    await userEvent.click(first!)
+    await userEvent.click(second!)
+    expect(within(list).getAllByRole('form', { name: 'Edit transaction' })).toHaveLength(1)
+  })
+
+  it('keeps the editor open and shows the error when saving fails', async () => {
+    const f = fakes()
+    f.repos.repo = { ...f.repos.repo, update: async () => { throw new Error('Could not save this transaction.') } }
+    const { editor, list } = await openEditor(logged, f)
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+    expect(await within(editor).findByRole('alert')).toHaveTextContent('Could not save this transaction.')
+    expect(within(list).getByRole('form', { name: 'Edit transaction' })).toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareAmounts, formatMoney, invertRate, parseAmount, shareOf, toBase } from './money'
+import { amountInput, compareAmounts, formatMoney, invertRate, parseAmount, shareOf, toBase } from './money'
 
 /** ICU uses NBSP / narrow NBSP in some locales; compare with plain spaces. */
 const plain = (s: string) => s.replace(/\s/g, ' ')
@@ -172,5 +172,21 @@ describe('compareAmounts (sorting)', () => {
   it('orders exact decimals', () => {
     expect(['40.00', '350.10', '-5.00', '350.09'].sort(compareAmounts)).toEqual(['-5.00', '40.00', '350.09', '350.10'])
     expect(compareAmounts('1', '1.00')).toBe(0)
+  })
+})
+
+describe('amountInput (pre-filling an edit)', () => {
+  it("writes a stored amount with the locale's decimal separator and no grouping", () => {
+    expect(amountInput('1234567.50', 'en-US')).toBe('1234567.50')
+    expect(amountInput('1234567.50', 'es-CR')).toBe('1234567,50')
+    expect(amountInput('1234567.50', 'de-DE')).toBe('1234567,50')
+  })
+
+  it('round-trips through parseAmount in every locale', () => {
+    for (const locale of ['en-US', 'es-CR', 'de-DE', 'fr-FR', 'en-IN']) {
+      for (const amount of ['0.05', '12.00', '1234567.89']) {
+        expect(parseAmount(amountInput(amount, locale), locale)).toEqual({ ok: true, value: amount })
+      }
+    }
   })
 })

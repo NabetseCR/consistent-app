@@ -63,6 +63,15 @@ export function parseAmount(input: string, locale: string): ParseResult {
   return { ok: true, value: `${int}.${frac.padEnd(2, '0')}` }
 }
 
+/**
+ * A stored amount ('1234.50') as the user would type it in this locale
+ * ('1234,50' in es-CR), so an edit form pre-fills a value parseAmount accepts.
+ * No grouping: the user is about to edit it.
+ */
+export function amountInput(amount: string, locale: string): string {
+  return amount.replace('.', separators(locale).decimal)
+}
+
 /** Formats a decimal-string amount. Intl formats the string exactly; no float. */
 export function formatMoney(amount: string, currency: string, locale: string): string {
   if (!DECIMAL.test(amount)) throw new RangeError(`Not a decimal amount: ${JSON.stringify(amount)}`)

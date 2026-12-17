@@ -7,12 +7,12 @@ import type { DebtsRepo } from '../data/debts-repo'
 import type { GoalsRepo } from '../data/goals-repo'
 import { financeKeys } from '../data/query-keys'
 import type { RatesRepo } from '../data/rates-repo'
-import type { MonthSummary, TransactionsRepo } from '../data/transactions-repo'
+import type { MonthSummary, Transaction, TransactionsRepo } from '../data/transactions-repo'
 import type { TripOptionsRepo } from '../data/trip-options'
 import { formatMoney } from '../domain/money'
 import { MonthHeading } from '@/components/MonthHeading'
 import { monthLabel } from '@/lib/month'
-import { TransactionForm } from './TransactionForm'
+import { TransactionForm, type FormOptions } from './TransactionForm'
 import { TransactionList } from './TransactionList'
 
 type Props = {
@@ -58,6 +58,19 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
     ...gl.data.goals.map((g) => [g.goal_id, g.name] as const),
   ])
   const tripNames = new Map(trp.data.map((t) => [t.id, t.name] as const))
+  const options: FormOptions = {
+    base, categories: cat.data.categories, accounts: acc.data.accounts, rates: fx.data.rates, debts: debtTargets, goals: goalTargets, trips: trp.data,
+  }
+  // An edit keeps the debt, goal or trip the row points to, even if it is archived
+  // or no longer offered for new transactions.
+  const allDebts = dbt.data.debts.map((d) => ({ id: d.debt_id, name: d.name, currency: d.currency }))
+  const allGoals = gl.data.goals.map((g) => ({ id: g.goal_id, name: g.name, currency: g.currency }))
+  const optionsFor = (t: Transaction): FormOptions => ({
+    ...options,
+    debts: debtTargets.concat(allDebts.filter((d) => d.id === t.debt_id && !debtTargets.includes(d))),
+    goals: goalTargets.concat(allGoals.filter((g) => g.id === t.goal_id && !goalTargets.some((x) => x.id === g.id))),
+    trips: t.trip_id && !tripNames.has(t.trip_id) ? [...trp.data, { id: t.trip_id, name: 'Current trip' }] : trp.data,
+  })
   return (
     <div className="flex flex-col gap-4">
       {heading}
@@ -66,9 +79,7 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
         <CardContent className="pt-0">
           <TransactionForm
             today={today}
-            options={{
-              base, categories: cat.data.categories, accounts: acc.data.accounts, rates: fx.data.rates, debts: debtTargets, goals: goalTargets, trips: trp.data,
-            }}
+            options={options}
             onSubmit={async (tx) => {
               await repo.add(ledger.data.bookId, tx)
               await refresh()
@@ -87,6 +98,19 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
           await repo.remove(id)
           await refresh()
         }}
+        renderEditor={(t, close) => (
+          <TransactionForm
+            initial={t}
+            today={today}
+            options={optionsFor(t)}
+            onCancel={close}
+            onSubmit={async (tx) => {
+              await repo.update(t.id, tx)
+              await refresh()
+              close()
+            }}
+          />
+        )}
       />
     </div>
   )
