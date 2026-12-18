@@ -176,8 +176,8 @@ select throws_ok(
            values (%L, 'expense', %L, 1, 'CRC', %L, %L)$$, :'book', :'today', :'food', :'trip_b'),
   '23503', null, 'an expense cannot be linked to another book''s trip');
 select throws_ok(
-  format($$insert into public.transactions (book_id, kind, occurred_on, amount, currency, account_id, to_account_id, trip_id)
-           values (%L, 'transfer', %L, 1, 'CRC', %L, %L, %L)$$, :'book', :'today', :'checking', :'cash', :'japan'),
+  format($$insert into public.transactions (book_id, kind, occurred_on, amount, currency, account_id, to_account_id, to_amount, trip_id)
+           values (%L, 'transfer', %L, 1, 'CRC', %L, %L, 1, %L)$$, :'book', :'today', :'checking', :'cash', :'japan'),
   '23514', 'new row for relation "transactions" violates check constraint "transactions_trip_by_kind"',
   'only income and expenses carry a trip');
 
