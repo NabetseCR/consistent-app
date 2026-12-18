@@ -8,6 +8,9 @@ const dayFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numer
 const day = (iso: string) => dayFormat.format(new Date(`${iso}T00:00:00Z`))
 const keyOf = (d: DueDate) => `${d.item.id}@${d.due_on}`
 
+/** "Due today" or "Overdue since Dec 1", as Finances and Home both say it. */
+export const dueLabel = (dueOn: string, today: string) => (dueOn < today ? `Overdue since ${day(dueOn)}` : 'Due today')
+
 /**
  * Recurring dates waiting for the owner: Record opens a prefilled form
  * (`renderRecorder`), Skip marks the date skipped and offers Undo.
@@ -50,7 +53,7 @@ export function DueCard({ due, today, onSkip, onUndo, renderRecorder }: {
                   <span className="tabular-nums">{formatMoney(d.item.amount, d.item.currency, navigator.language)}</span>
                 </div>
                 <p className={d.due_on < today ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}>
-                  {d.due_on < today ? `Overdue since ${day(d.due_on)}` : 'Due today'}
+                  {dueLabel(d.due_on, today)}
                 </p>
                 {recording === keyOf(d) ? (
                   <div className="bg-muted/40 rounded-lg border p-3">{renderRecorder(d, () => setRecording(null))}</div>
