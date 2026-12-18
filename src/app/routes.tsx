@@ -10,6 +10,7 @@ import { createRatesRepo } from '@/features/finances/data/rates-repo'
 import { createTransactionsRepo } from '@/features/finances/data/transactions-repo'
 import { DebtsPage } from '@/features/finances/debts/DebtsPage'
 import { createRecurringRepo } from '@/features/finances/data/recurring-repo'
+import { createTransfersRepo } from '@/features/finances/data/transfers-repo'
 import { RecurringPage } from '@/features/finances/recurring/RecurringPage'
 import { AreaLayout } from '@/components/AreaLayout'
 import { GoalsPage } from '@/features/finances/goals/GoalsPage'
@@ -143,6 +144,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                   debts={createDebtsRepo(supabase)}
                   trips={tripOptions()}
                   recurring={createRecurringRepo(supabase)}
+                  transfers={createTransfersRepo(supabase)}
                 />
               ),
             },

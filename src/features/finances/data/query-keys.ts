@@ -11,6 +11,8 @@ export const financeKeys = {
   /** Under 'recurring', so editing an item refreshes what is due. */
   due: (today: string) => ['finances', 'recurring', 'due', today],
   month: (month: string) => ['finances', 'transactions', month],
+  /** Under 'transactions', so the page's refresh after any change reloads them. */
+  transfers: (month: string) => ['finances', 'transactions', 'transfers', month],
   budget: (month: string) => ['finances', 'budget', month],
   /** Under 'trips' on purpose: invalidating ['trips'] after a trip edit refreshes the picker too. */
   tripOptions: ['trips', 'options'],
