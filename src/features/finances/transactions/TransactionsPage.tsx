@@ -7,6 +7,8 @@ import type { DebtsRepo } from '../data/debts-repo'
 import type { GoalsRepo } from '../data/goals-repo'
 import { financeKeys } from '../data/query-keys'
 import type { RatesRepo } from '../data/rates-repo'
+import type { DueDate, RecurringRepo } from '../data/recurring-repo'
+import { DueCard } from '../recurring/DueCard'
 import type { MonthSummary, Transaction, TransactionsRepo } from '../data/transactions-repo'
 import type { TripOptionsRepo } from '../data/trip-options'
 import { formatMoney } from '../domain/money'
@@ -23,11 +25,13 @@ type Props = {
   goals: GoalsRepo
   debts: DebtsRepo
   trips: TripOptionsRepo
+  /** When given, recurring dates that are due show above the form. */
+  recurring?: RecurringRepo
   today?: string
 }
 
 /** Container: month state, data loading and writes. Form and list are presentational. */
-export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts, trips, today = new Date().toLocaleDateString('en-CA') }: Props) {
+export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts, trips, recurring, today = new Date().toLocaleDateString('en-CA') }: Props) {
   const queryClient = useQueryClient()
   const [month, setMonth] = useState(today.slice(0, 7))
   const ledger = useQuery({ queryKey: financeKeys.month(month), queryFn: () => repo.loadMonth(month) })
@@ -37,6 +41,11 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
   const gl = useQuery({ queryKey: financeKeys.goals, queryFn: () => goals.load() })
   const dbt = useQuery({ queryKey: financeKeys.debts, queryFn: () => debts.load() })
   const trp = useQuery({ queryKey: financeKeys.tripOptions, queryFn: () => trips.load() })
+  const due = useQuery({
+    queryKey: financeKeys.due(today),
+    queryFn: () => recurring?.due(today) ?? Promise.resolve([]),
+    enabled: !!recurring,
+  })
   // A linked expense also moves a goal, a debt or a trip budget, so refresh those with the month.
   const refresh = () =>
     Promise.all([
@@ -44,6 +53,7 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
       queryClient.invalidateQueries({ queryKey: financeKeys.goals }),
       queryClient.invalidateQueries({ queryKey: financeKeys.debts }),
       queryClient.invalidateQueries({ queryKey: ['trips'] }),
+      queryClient.invalidateQueries({ queryKey: financeKeys.recurring }),
     ])
 
   const heading = <MonthHeading title="Transactions" month={month} onChange={setMonth} />
@@ -65,23 +75,52 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
   // or no longer offered for new transactions.
   const allDebts = dbt.data.debts.map((d) => ({ id: d.debt_id, name: d.name, currency: d.currency }))
   const allGoals = gl.data.goals.map((g) => ({ id: g.goal_id, name: g.name, currency: g.currency }))
-  const optionsFor = (t: Transaction): FormOptions => ({
+  const optionsFor = (t: Pick<Transaction, 'debt_id' | 'goal_id'> & { trip_id?: string | null }): FormOptions => ({
     ...options,
-    debts: debtTargets.concat(allDebts.filter((d) => d.id === t.debt_id && !debtTargets.includes(d))),
+    debts: debtTargets.concat(allDebts.filter((d) => d.id === t.debt_id && !debtTargets.some((x) => x.id === d.id))),
     goals: goalTargets.concat(allGoals.filter((g) => g.id === t.goal_id && !goalTargets.some((x) => x.id === g.id))),
     trips: t.trip_id && !tripNames.has(t.trip_id) ? [...trp.data, { id: t.trip_id, name: 'Current trip' }] : trp.data,
   })
+  const bookId = ledger.data.bookId
   return (
     <div className="flex flex-col gap-4">
       {heading}
       {ledger.data.summary && <SummaryCard summary={ledger.data.summary} base={base} />}
+      {recurring && due.data && (
+        <DueCard
+          due={due.data}
+          today={today}
+          onSkip={async (d: DueDate) => {
+            await recurring.skip(bookId, d.item.id, d.due_on)
+            await refresh()
+          }}
+          onUndo={async (d: DueDate) => {
+            await recurring.unskip(d.item.id, d.due_on)
+            await refresh()
+          }}
+          renderRecorder={(d, close) => (
+            <TransactionForm
+              draft={{ ...d.item, occurred_on: d.due_on }}
+              label={`Record ${d.item.name}`}
+              today={today}
+              options={optionsFor(d.item)}
+              onCancel={close}
+              onSubmit={async (tx) => {
+                await recurring.confirm(bookId, d.item.id, d.due_on, tx)
+                close()
+                await refresh()
+              }}
+            />
+          )}
+        />
+      )}
       <Card>
         <CardContent className="pt-0">
           <TransactionForm
             today={today}
             options={options}
             onSubmit={async (tx) => {
-              await repo.add(ledger.data.bookId, tx)
+              await repo.add(bookId, tx)
               await refresh()
             }}
           />

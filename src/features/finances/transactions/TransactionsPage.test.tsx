@@ -7,6 +7,7 @@ import type { CatalogRepo } from '../data/catalog-repo'
 import type { Debt, DebtsRepo } from '../data/debts-repo'
 import type { Goal, GoalsRepo } from '../data/goals-repo'
 import type { RatesRepo } from '../data/rates-repo'
+import type { DueDate, RecurringItem, RecurringRepo } from '../data/recurring-repo'
 import type { Transaction, TransactionsRepo } from '../data/transactions-repo'
 import type { TripOptionsRepo } from '../data/trip-options'
 import { monthBounds } from '@/lib/month'
@@ -78,8 +79,40 @@ function fakes() {
   }
   const debts: DebtsRepo = { load: async () => ({ bookId: 'book-1', debts: [debt] }), add: unused, archive: unused }
   const trips: TripOptionsRepo = { load: async () => [{ id: 't-japan', name: 'Japan' }] }
-  return { stored, repos: { repo: transactions, catalog, accounts, rates, goals, debts, trips } }
+  // Due dates as recurring_schedule leaves them: neither recorded nor skipped.
+  const due: DueDate[] = []
+  const confirmed: { itemId: string; dueOn: string; tx: Omit<Transaction, 'id' | 'amount_base'> }[] = []
+  const skips: string[] = []
+  const recurring: RecurringRepo = {
+    load: unused, add: unused, update: unused, setPaused: unused, remove: unused,
+    due: async () => structuredClone(due),
+    confirm: async (_book, itemId, dueOn, tx) => {
+      if (confirmed.some((c) => c.itemId === itemId && c.dueOn === dueOn)) throw new Error('Already recorded.')
+      confirmed.push({ itemId, dueOn, tx })
+      await transactions.add('book-1', tx)
+      due.splice(due.findIndex((d) => d.item.id === itemId && d.due_on === dueOn), 1)
+    },
+    skip: async (_book, itemId, dueOn) => {
+      skips.push(`${itemId}@${dueOn}`)
+      due.splice(due.findIndex((d) => d.item.id === itemId && d.due_on === dueOn), 1)
+    },
+    unskip: async (itemId, dueOn) => {
+      skips.push(`undo ${itemId}@${dueOn}`)
+      due.push(dueFor(itemId, dueOn))
+    },
+  }
+  return { stored, due, confirmed, skips, repos: { repo: transactions, catalog, accounts, rates, goals, debts, trips, recurring } }
 }
+
+const recurringItem = (over: Partial<RecurringItem>): RecurringItem => ({
+  id: 'rec-rent', name: 'Rent', kind: 'expense', amount: '250000.00', currency: 'CRC', account_id: 'a-bac', category_id: 'c-food',
+  debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-01', ends_on: null, paused: false, ...over,
+})
+const dueItems: Record<string, RecurringItem> = {
+  'rec-rent': recurringItem({}),
+  'rec-car': recurringItem({ id: 'rec-car', name: 'Car payment', amount: '200000.00', debt_id: 'd-car', starts_on: '2026-11-13' }),
+}
+const dueFor = (id: string, due_on: string): DueDate => ({ item: dueItems[id] ?? recurringItem({ id }), due_on })
 
 async function renderPage(f = fakes()) {
   render(
@@ -352,5 +385,89 @@ describe('TransactionsPage editing', () => {
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }))
     expect(await within(editor).findByRole('alert')).toHaveTextContent('Could not save this transaction.')
     expect(within(list).getByRole('form', { name: 'Edit transaction' })).toBeInTheDocument()
+  })
+})
+
+describe('TransactionsPage recurring items due', () => {
+  const dueCard = () => screen.getByRole('region', { name: 'Due' })
+  const withDue = () => {
+    const f = fakes()
+    f.due.push(dueFor('rec-rent', '2026-12-01'), dueFor('rec-car', '2026-12-13'))
+    return f
+  }
+
+  it('lists what is due today and what is still overdue, oldest first', async () => {
+    await renderPage(withDue())
+    const rows = within(await screen.findByRole('list', { name: 'Due recurring items' })).getAllByRole('listitem')
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual(['Rent', 'Car payment'])
+    expect(rows[0]).toHaveTextContent(/Overdue since Dec 1/)
+    expect(rows[0]).toHaveTextContent(/CRC\s250,000\.00/)
+    expect(rows[1]).toHaveTextContent(/Due today/)
+  })
+
+  it('shows no Due card when nothing is due', async () => {
+    await renderPage()
+    expect(screen.queryByRole('region', { name: 'Due' })).not.toBeInTheDocument()
+  })
+
+  it('records a due item through a prefilled form, with the amount still editable', async () => {
+    const { confirmed, stored } = await renderPage(withDue())
+    await userEvent.click(await within(dueCard()).findByRole('button', { name: 'Record Rent' }))
+    const form = within(dueCard()).getByRole('form', { name: 'Record Rent' })
+    expect(within(form).getByLabelText('Amount')).toHaveValue('250000.00')
+    expect(within(form).getByLabelText('Date')).toHaveValue('2026-12-01')
+    expect(within(form).getByLabelText('Category')).toHaveValue('c-food')
+    expect(within(form).getByLabelText('Account')).toHaveValue('a-bac')
+    await userEvent.clear(within(form).getByLabelText('Amount'))
+    await userEvent.type(within(form).getByLabelText('Amount'), '260000')
+    await userEvent.click(within(form).getByRole('button', { name: 'Record' }))
+
+    expect(confirmed).toEqual([{
+      itemId: 'rec-rent', dueOn: '2026-12-01',
+      tx: {
+        kind: 'expense', occurred_on: '2026-12-01', amount: '260000.00', currency: 'CRC', fx_quote: '520',
+        category_id: 'c-food', account_id: 'a-bac', debt_id: null, goal_id: null, trip_id: null, note: null,
+      },
+    }])
+    expect(stored).toHaveLength(1)
+    await within(dueCard()).findByRole('button', { name: 'Record Car payment' })
+    expect(within(dueCard()).queryByRole('listitem', { name: 'Rent' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the debt a payment is linked to', async () => {
+    const { confirmed } = await renderPage(withDue())
+    await userEvent.click(await within(dueCard()).findByRole('button', { name: 'Record Car payment' }))
+    const form = within(dueCard()).getByRole('form', { name: 'Record Car payment' })
+    expect(within(form).getByLabelText('Link')).toHaveValue('debt:d-car')
+    await userEvent.click(within(form).getByRole('button', { name: 'Record' }))
+    expect(confirmed[0]?.tx).toMatchObject({ debt_id: 'd-car', occurred_on: '2026-12-13' })
+  })
+
+  it('cancels recording without saving', async () => {
+    const { confirmed } = await renderPage(withDue())
+    await userEvent.click(await within(dueCard()).findByRole('button', { name: 'Record Rent' }))
+    await userEvent.click(within(dueCard()).getByRole('button', { name: 'Cancel' }))
+    expect(within(dueCard()).queryByRole('form')).not.toBeInTheDocument()
+    expect(confirmed).toHaveLength(0)
+  })
+
+  it('skips a date, and can undo it', async () => {
+    const { skips } = await renderPage(withDue())
+    await userEvent.click(await within(dueCard()).findByRole('button', { name: 'Skip Rent' }))
+    expect(await within(dueCard()).findByText(/Skipped Rent for Dec 1/)).toBeInTheDocument()
+    expect(within(dueCard()).queryByRole('listitem', { name: 'Rent' })).not.toBeInTheDocument()
+    await userEvent.click(within(dueCard()).getByRole('button', { name: 'Undo' }))
+    expect(await within(dueCard()).findByRole('listitem', { name: 'Rent' })).toBeInTheDocument()
+    expect(skips).toEqual(['rec-rent@2026-12-01', 'undo rec-rent@2026-12-01'])
+  })
+
+  it('shows why recording failed and keeps the form', async () => {
+    const f = withDue()
+    f.confirmed.push({ itemId: 'rec-rent', dueOn: '2026-12-01', tx: {} as never })
+    await renderPage(f)
+    await userEvent.click(await within(dueCard()).findByRole('button', { name: 'Record Rent' }))
+    await userEvent.click(within(dueCard()).getByRole('button', { name: 'Record' }))
+    expect(await within(dueCard()).findByRole('alert')).toHaveTextContent('Already recorded.')
+    expect(within(dueCard()).getByRole('form', { name: 'Record Rent' })).toBeInTheDocument()
   })
 })
