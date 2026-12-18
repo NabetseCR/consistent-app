@@ -140,6 +140,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                   goals={createGoalsRepo(supabase)}
                   debts={createDebtsRepo(supabase)}
                   trips={tripOptions()}
+                  recurring={createRecurringRepo(supabase)}
                 />
               ),
             },

@@ -50,6 +50,7 @@ function fakes(items: RecurringItem[] = [item({})], accountList = accounts) {
       removed.push(id)
       items.splice(items.findIndex((i) => i.id === id), 1)
     },
+    due: async () => [], confirm: async () => {}, skip: async () => {}, unskip: async () => {},
   }
   return {
     added, updated, paused, removed,
