@@ -98,8 +98,8 @@ select throws_ok(format($$ insert into public.transactions (book_id, kind, occur
   values (%L, 'expense', current_date, 1, 'CRC', %L, %L) $$, :'a_book', :'b_cat', :'a'), '23503', null, 'transactions.category_id: no cross-book link');
 select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, category_id, account_id, created_by)
   values (%L, 'expense', current_date, 1, 'CRC', %L, %L, %L) $$, :'a_book', :'a_cat', :'b_acc', :'a'), '23503', null, 'transactions.account_id: no cross-book link');
-select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, account_id, to_account_id, created_by)
-  values (%L, 'transfer', current_date, 1, 'CRC', %L, %L, %L) $$, :'a_book', :'a_acc', :'b_acc', :'a'), '23503', null, 'transactions.to_account_id: no cross-book link');
+select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, account_id, to_account_id, to_amount, created_by)
+  values (%L, 'transfer', current_date, 1, 'CRC', %L, %L, 1, %L) $$, :'a_book', :'a_acc', :'b_acc', :'a'), '23503', null, 'transactions.to_account_id: no cross-book link');
 select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, goal_id, created_by)
   values (%L, 'goal_contribution', current_date, 1, 'CRC', %L, %L) $$, :'a_book', :'b_goal', :'a'), '23503', null, 'transactions.goal_id: no cross-book link');
 select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, debt_id, created_by)
@@ -116,10 +116,10 @@ select throws_ok(format($$ insert into public.transactions (book_id, kind, occur
   values (%L, 'goal_withdrawal', current_date, 1, 'CRC', %L) $$, :'a_book', :'a'), '23514', null, 'goal_withdrawal needs a goal');
 select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, created_by)
   values (%L, 'debt_payment', current_date, 1, 'CRC', %L) $$, :'a_book', :'a'), '23514', null, 'debt_payment needs a debt');
-select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, account_id, created_by)
-  values (%L, 'transfer', current_date, 1, 'CRC', %L, %L) $$, :'a_book', :'a_acc', :'a'), '23514', null, 'transfer needs both accounts');
-select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, account_id, to_account_id, created_by)
-  values (%L, 'transfer', current_date, 1, 'CRC', %L, %L, %L) $$, :'a_book', :'a_acc', :'a_acc', :'a'), '23514', null, 'transfer needs two different accounts');
+select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, account_id, to_amount, created_by)
+  values (%L, 'transfer', current_date, 1, 'CRC', %L, 1, %L) $$, :'a_book', :'a_acc', :'a'), '23514', null, 'transfer needs both accounts');
+select throws_ok(format($$ insert into public.transactions (book_id, kind, occurred_on, amount, currency, account_id, to_account_id, to_amount, created_by)
+  values (%L, 'transfer', current_date, 1, 'CRC', %L, %L, 1, %L) $$, :'a_book', :'a_acc', :'a_acc', :'a'), '23514', null, 'transfer needs two different accounts');
 
 -- ---------- other constraints ----------
 select throws_ok(format($$ insert into public.budgets (book_id, month, created_by) values (%L, date '2027-01-15', %L) $$, :'a_book', :'a'),
