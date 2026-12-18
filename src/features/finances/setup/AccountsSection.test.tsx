@@ -2,22 +2,31 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { Account, AccountsRepo } from '../data/accounts-repo'
+import type { Account, AccountBalance, AccountsRepo } from '../data/accounts-repo'
 import type { RatesRepo } from '../data/rates-repo'
 import { AccountsSection } from './AccountsSection'
 
-function fakeRepo(): AccountsRepo {
-  const accounts: Account[] = []
+// Balances come from the account_balances view; with no movements, a balance is its opening one.
+function fakeRepo(accounts: Account[] = [], balances: AccountBalance[] = []) {
   let seq = 0
-  return {
+  const opened: [string, { opening_balance: string; opening_on: string }][] = []
+  const repo: AccountsRepo = {
     load: async () => ({ bookId: 'book-1', accounts: structuredClone(accounts) }),
     add: async (_book, input) => {
-      accounts.push({ id: `a-${++seq}`, archived_at: null, ...input })
+      const id = `a-${++seq}`
+      accounts.push({ id, archived_at: null, ...input })
+      balances.push({ account_id: id, balance: '0.00', opening_balance: '0.00', opening_on: '2026-12-18' })
     },
     update: async (id, patch) => {
       Object.assign(accounts.find((a) => a.id === id)!, patch)
     },
+    balances: async () => structuredClone(balances),
+    setOpening: async (id, opening) => {
+      opened.push([id, opening])
+      Object.assign(balances.find((b) => b.account_id === id)!, opening, { balance: opening.opening_balance })
+    },
   }
+  return { repo, opened }
 }
 
 const ratesRepo = (currencies: string[] = []): RatesRepo => ({
@@ -29,10 +38,10 @@ const ratesRepo = (currencies: string[] = []): RatesRepo => ({
   add: async () => {},
 })
 
-async function renderSection(rated: string[] = []) {
+async function renderSection(rated: string[] = [], f = fakeRepo()) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AccountsSection repo={fakeRepo()} rates={ratesRepo(rated)} />
+      <AccountsSection repo={f.repo} rates={ratesRepo(rated)} />
     </QueryClientProvider>,
   )
   await screen.findByLabelText('Account name') // loaded
@@ -80,5 +89,74 @@ describe('AccountsSection', () => {
     await userEvent.click(await within(region).findByRole('button', { name: 'Archive Wallet' }))
     await userEvent.click(await within(region).findByRole('button', { name: 'Restore Wallet' }))
     expect(await within(region).findByRole('button', { name: 'Archive Wallet' })).toBeInTheDocument()
+  })
+})
+
+describe('AccountsSection balances', () => {
+  const bac: Account = { id: 'a-bac', name: 'BAC', currency: 'CRC', kind: 'checking', archived_at: null }
+  const card: Account = { id: 'a-card', name: 'Visa', currency: 'CRC', kind: 'credit', archived_at: null }
+  const withBalances = () => fakeRepo([bac, card], [
+    { account_id: 'a-bac', balance: '380000.00', opening_balance: '100000.00', opening_on: '2026-12-01' },
+    { account_id: 'a-card', balance: '-35000.00', opening_balance: '0.00', opening_on: '2026-12-01' },
+  ])
+  const row = (region: HTMLElement, name: string) => within(region).getByRole('listitem', { name })
+
+  it("shows each account's balance as SQL computes it, and what a card owes", async () => {
+    const region = await renderSection([], withBalances())
+    expect(await within(row(region, 'BAC')).findByText(/Balance CRC\s380,000\.00/)).toBeInTheDocument()
+    expect(within(row(region, 'Visa')).getByText(/Owes CRC\s35,000\.00/)).toBeInTheDocument()
+  })
+
+  it('sets the balance the bank shows on a date', async () => {
+    const f = withBalances()
+    const region = await renderSection([], f)
+    await userEvent.click(await within(region).findByRole('button', { name: 'Set balance of BAC' }))
+    const form = within(region).getByRole('form', { name: 'Balance of BAC' })
+    expect(within(form).getByLabelText('Balance')).toHaveValue('100000.00')
+    expect(within(form).getByLabelText('On')).toHaveValue('2026-12-01')
+    await userEvent.clear(within(form).getByLabelText('Balance'))
+    await userEvent.type(within(form).getByLabelText('Balance'), '850,000')
+    await userEvent.clear(within(form).getByLabelText('On'))
+    await userEvent.type(within(form).getByLabelText('On'), '2026-12-15')
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(f.opened).toEqual([['a-bac', { opening_balance: '850000.00', opening_on: '2026-12-15' }]])
+    expect(await within(row(region, 'BAC')).findByText(/Balance CRC\s850,000\.00/)).toBeInTheDocument()
+    expect(within(region).queryByRole('form', { name: 'Balance of BAC' })).not.toBeInTheDocument()
+  })
+
+  it('takes what a credit card owes and stores it as negative', async () => {
+    const f = withBalances()
+    const region = await renderSection([], f)
+    await userEvent.click(await within(region).findByRole('button', { name: 'Set balance of Visa' }))
+    const form = within(region).getByRole('form', { name: 'Balance of Visa' })
+    await userEvent.clear(within(form).getByLabelText('Amount owed'))
+    await userEvent.type(within(form).getByLabelText('Amount owed'), '35000')
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(f.opened[0]?.[1]).toEqual({ opening_balance: '-35000.00', opening_on: '2026-12-01' })
+  })
+
+  it('needs a valid amount and a date, and can be cancelled', async () => {
+    const f = withBalances()
+    const region = await renderSection([], f)
+    await userEvent.click(await within(region).findByRole('button', { name: 'Set balance of BAC' }))
+    const form = within(region).getByRole('form', { name: 'Balance of BAC' })
+    await userEvent.clear(within(form).getByLabelText('Balance'))
+    await userEvent.type(within(form).getByLabelText('Balance'), 'abc')
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(await within(form).findByRole('alert')).toBeInTheDocument()
+    await userEvent.clear(within(form).getByLabelText('Balance'))
+    await userEvent.type(within(form).getByLabelText('Balance'), '1')
+    await userEvent.clear(within(form).getByLabelText('On'))
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Pick the date of that balance.')
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }))
+    expect(within(region).queryByRole('form', { name: 'Balance of BAC' })).not.toBeInTheDocument()
+    expect(f.opened).toHaveLength(0)
+  })
+
+  it('starts a new account at zero', async () => {
+    const region = await renderSection()
+    await addAccount(region, 'Cash', 'USD', 'cash')
+    expect(await within(row(region, 'Cash')).findByText(/Balance \$0\.00/)).toBeInTheDocument()
   })
 })
