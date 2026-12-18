@@ -28,18 +28,31 @@ const item = (over: Partial<RecurringItem>): RecurringItem => ({
 
 function fakes(items: RecurringItem[] = [item({})], accountList = accounts) {
   const added: NewRecurringItem[] = []
+  const updated: [string, NewRecurringItem][] = []
+  const paused: [string, boolean][] = []
+  const removed: string[] = []
+  const patch = (id: string, p: Partial<RecurringItem>) => items.splice(0, items.length, ...items.map((i) => (i.id === id ? { ...i, ...p } : i)))
   const repo: RecurringRepo = {
     load: async () => ({ bookId: 'book-1', items: [...items] }),
     add: async (_book, i) => {
       added.push(i)
       items.push({ ...i, id: `rec-${added.length}`, paused: false })
     },
-    update: async () => {},
-    setPaused: async () => {},
-    remove: async () => {},
+    update: async (id, i) => {
+      updated.push([id, i])
+      patch(id, i)
+    },
+    setPaused: async (id, p) => {
+      paused.push([id, p])
+      patch(id, { paused: p })
+    },
+    remove: async (id) => {
+      removed.push(id)
+      items.splice(items.findIndex((i) => i.id === id), 1)
+    },
   }
   return {
-    added,
+    added, updated, paused, removed,
     props: {
       repo,
       catalog: { load: async () => ({ bookId: 'book-1', buckets: [], categories }) } as unknown as CatalogRepo,
@@ -174,5 +187,69 @@ describe('RecurringPage', () => {
     expect(await screen.findByText(/Add an account/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Setup' })).toHaveAttribute('href', '/finances/setup')
     expect(screen.queryByRole('form', { name: 'New recurring item' })).not.toBeInTheDocument()
+  })
+
+  describe('managing an item', () => {
+    const row = (name: string) => screen.getByRole('listitem', { name })
+    const editor = (name: string) => screen.getByRole('form', { name: `Edit ${name}` })
+
+    it('edits an item in place, starting from what it has', async () => {
+      const { updated } = await renderPage()
+      await userEvent.click(within(row('Rent')).getByRole('button', { name: 'Edit Rent' }))
+      const edit = editor('Rent')
+      expect(within(edit).getByLabelText('Name')).toHaveValue('Rent')
+      expect(within(edit).getByLabelText('Amount')).toHaveValue('250000.00')
+      expect(within(edit).getByLabelText('Category')).toHaveValue('cat-rent')
+      expect(within(edit).getByLabelText('Starts')).toHaveValue('2026-12-01')
+      await userEvent.clear(within(edit).getByLabelText('Amount'))
+      await userEvent.type(within(edit).getByLabelText('Amount'), '275000')
+      await userEvent.click(within(edit).getByRole('button', { name: 'Save' }))
+      expect(updated).toEqual([['rec-rent', {
+        name: 'Rent', kind: 'expense', amount: '275000.00', currency: 'CRC', account_id: 'acc-bank', category_id: 'cat-rent',
+        debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-01', ends_on: null,
+      }]])
+      expect(await screen.findByRole('listitem', { name: 'Rent' })).toHaveTextContent(/CRC\s275,000\.00/)
+      expect(screen.queryByRole('form', { name: 'Edit Rent' })).not.toBeInTheDocument()
+    })
+
+    it('keeps the link and an archived account when editing', async () => {
+      const { updated } = await renderPage(fakes([item({ name: 'Car loan', account_id: 'acc-old', category_id: 'cat-car', debt_id: 'debt-car' })]))
+      await userEvent.click(screen.getByRole('button', { name: 'Edit Car loan' }))
+      const edit = editor('Car loan')
+      expect(within(edit).getByLabelText('Account')).toHaveValue('acc-old')
+      expect(within(edit).getByLabelText('Link')).toHaveValue('debt:debt-car')
+      await userEvent.click(within(edit).getByRole('button', { name: 'Save' }))
+      expect(updated[0]?.[1]).toMatchObject({ account_id: 'acc-old', debt_id: 'debt-car' })
+    })
+
+    it('cancels an edit without saving', async () => {
+      const { updated } = await renderPage()
+      await userEvent.click(screen.getByRole('button', { name: 'Edit Rent' }))
+      await userEvent.click(within(editor('Rent')).getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByRole('form', { name: 'Edit Rent' })).not.toBeInTheDocument()
+      expect(updated).toHaveLength(0)
+    })
+
+    it('pauses and resumes an item', async () => {
+      const { paused } = await renderPage()
+      await userEvent.click(screen.getByRole('button', { name: 'Pause Rent' }))
+      expect(await screen.findByRole('button', { name: 'Resume Rent' })).toBeInTheDocument()
+      expect(row('Rent')).toHaveTextContent('· Paused')
+      await userEvent.click(screen.getByRole('button', { name: 'Resume Rent' }))
+      expect(await screen.findByRole('button', { name: 'Pause Rent' })).toBeInTheDocument()
+      expect(paused).toEqual([['rec-rent', true], ['rec-rent', false]])
+    })
+
+    it('deletes only after confirming, and says past transactions stay', async () => {
+      const { removed } = await renderPage()
+      await userEvent.click(screen.getByRole('button', { name: 'Delete Rent' }))
+      expect(row('Rent')).toHaveTextContent('Transactions already recorded stay.')
+      await userEvent.click(within(row('Rent')).getByRole('button', { name: 'Cancel' }))
+      expect(removed).toHaveLength(0)
+      await userEvent.click(screen.getByRole('button', { name: 'Delete Rent' }))
+      await userEvent.click(within(row('Rent')).getByRole('button', { name: 'Confirm delete' }))
+      expect(await screen.findByText(/No recurring items yet/)).toBeInTheDocument()
+      expect(removed).toEqual(['rec-rent'])
+    })
   })
 })

@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { AccountsRepo } from '../data/accounts-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
@@ -23,6 +25,8 @@ type Props = {
 /** Container: loading and writes. RecurringForm and RecurringRow are presentational. */
 export function RecurringPage({ repo, catalog, accounts, debts, goals, today = new Date().toLocaleDateString('en-CA') }: Props) {
   const queryClient = useQueryClient()
+  const [editing, setEditing] = useState<string | null>(null)
+  const refresh = () => queryClient.invalidateQueries({ queryKey: financeKeys.recurring })
   const rec = useQuery({ queryKey: financeKeys.recurring, queryFn: () => repo.load() })
   const cat = useQuery({ queryKey: financeKeys.catalog, queryFn: () => catalog.load() })
   const acc = useQuery({ queryKey: financeKeys.accounts, queryFn: () => accounts.load() })
@@ -33,12 +37,15 @@ export function RecurringPage({ repo, catalog, accounts, debts, goals, today = n
   if (rec.isError || cat.isError || acc.isError || dbt.isError || gl.isError) return <>{heading}<p role="alert">Could not load your recurring items.</p></>
   if (!rec.data || !cat.data || !acc.data || !dbt.data || !gl.data) return <>{heading}<p aria-busy="true">Loading recurring items…</p></>
 
-  const options: RecurringOptions = {
+  const allDebts = dbt.data.debts.map((d) => ({ id: d.debt_id, name: d.name, currency: d.currency, archived: !!d.archived_at }))
+  const allGoals = gl.data.goals.map((g) => ({ id: g.goal_id, name: g.name, currency: g.currency, archived: !!g.archived_at }))
+  // An edit also offers the debt or goal the item already pays, even if archived since.
+  const optionsFor = (i?: RecurringItem): RecurringOptions => ({
     categories: cat.data.categories,
     accounts: acc.data.accounts,
-    debts: dbt.data.debts.filter((d) => !d.archived_at).map((d) => ({ id: d.debt_id, name: d.name, currency: d.currency })),
-    goals: gl.data.goals.filter((g) => !g.archived_at).map((g) => ({ id: g.goal_id, name: g.name, currency: g.currency })),
-  }
+    debts: allDebts.filter((d) => !d.archived || d.id === i?.debt_id),
+    goals: allGoals.filter((g) => !g.archived || g.id === i?.goal_id),
+  })
   const names = new Map<string, string>([
     ...acc.data.accounts.map((a) => [a.id, a.name] as const),
     ...cat.data.categories.map((c) => [c.id, c.name] as const),
@@ -60,7 +67,41 @@ export function RecurringPage({ repo, catalog, accounts, debts, goals, today = n
             <p className="text-muted-foreground text-sm">No recurring items yet. Add your salary or rent below.</p>
           ) : (
             <ul aria-label="Recurring items" className="flex flex-col divide-y">
-              {items.map((i) => <RecurringRow key={i.id} item={i} names={names} />)}
+              {items.map((i) =>
+                editing === i.id ? (
+                  <li key={i.id} className="py-3">
+                    <div className="bg-muted/40 rounded-lg border p-3">
+                      <p className="text-muted-foreground mb-2 text-xs font-medium">Editing {i.name}</p>
+                      <RecurringForm
+                        options={optionsFor(i)}
+                        today={today}
+                        initial={i}
+                        onCancel={() => setEditing(null)}
+                        onSubmit={async (changed) => {
+                          await repo.update(i.id, changed)
+                          await refresh()
+                          setEditing(null)
+                        }}
+                      />
+                    </div>
+                  </li>
+                ) : (
+                  <RecurringRow
+                    key={i.id}
+                    item={i}
+                    names={names}
+                    onEdit={() => setEditing(i.id)}
+                    onPause={async () => {
+                      await repo.setPaused(i.id, !i.paused)
+                      await refresh()
+                    }}
+                    onDelete={async () => {
+                      await repo.remove(i.id)
+                      await refresh()
+                    }}
+                  />
+                ),
+              )}
             </ul>
           )}
         </CardContent>
@@ -70,11 +111,11 @@ export function RecurringPage({ repo, catalog, accounts, debts, goals, today = n
         <CardContent>
           {hasAccount ? (
             <RecurringForm
-              options={options}
+              options={optionsFor()}
               today={today}
               onSubmit={async (item) => {
                 await repo.add(bookId, item)
-                await queryClient.invalidateQueries({ queryKey: financeKeys.recurring })
+                await refresh()
               }}
             />
           ) : (
@@ -90,7 +131,14 @@ export function RecurringPage({ repo, catalog, accounts, debts, goals, today = n
   )
 }
 
-function RecurringRow({ item: i, names }: { item: RecurringItem; names: Map<string, string> }) {
+function RecurringRow({ item: i, names, onEdit, onPause, onDelete }: {
+  item: RecurringItem
+  names: Map<string, string>
+  onEdit: () => void
+  onPause: () => Promise<void>
+  onDelete: () => Promise<void>
+}) {
+  const [confirming, setConfirming] = useState(false)
   const where = [names.get(i.account_id), names.get(i.category_id), names.get(i.debt_id ?? i.goal_id ?? '')].filter(Boolean)
   return (
     <li aria-label={i.name} className="flex flex-col gap-1 py-3 text-sm">
@@ -103,6 +151,21 @@ function RecurringRow({ item: i, names }: { item: RecurringItem; names: Map<stri
         {i.paused && ' · Paused'}
       </p>
       <p className="text-muted-foreground text-xs">{[i.kind === 'income' ? 'Income' : 'Expense', ...where].join(' · ')}</p>
+      {confirming ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground text-xs">Transactions already recorded stay.</span>
+          <Button size="sm" variant="destructive" onClick={() => void onDelete()}>Confirm delete</Button>
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+        </div>
+      ) : (
+        <div className="-ml-2 flex items-center gap-1">
+          <Button size="sm" variant="ghost" aria-label={`Edit ${i.name}`} onClick={onEdit}>Edit</Button>
+          <Button size="sm" variant="ghost" aria-label={`${i.paused ? 'Resume' : 'Pause'} ${i.name}`} onClick={() => void onPause()}>
+            {i.paused ? 'Resume' : 'Pause'}
+          </Button>
+          <Button size="sm" variant="ghost" aria-label={`Delete ${i.name}`} onClick={() => setConfirming(true)}>Delete</Button>
+        </div>
+      )}
     </li>
   )
 }
