@@ -54,6 +54,7 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
       queryClient.invalidateQueries({ queryKey: financeKeys.debts }),
       queryClient.invalidateQueries({ queryKey: ['trips'] }),
       queryClient.invalidateQueries({ queryKey: financeKeys.recurring }),
+      queryClient.invalidateQueries({ queryKey: financeKeys.balances }),
     ])
 
   const heading = <MonthHeading title="Transactions" month={month} onChange={setMonth} />

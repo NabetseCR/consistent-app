@@ -55,7 +55,7 @@ function fakes() {
       bookId: 'book-1',
       accounts: [{ id: 'a-bac', name: 'BAC Colones', currency: 'CRC', kind: 'savings', archived_at: null }],
     }),
-    add: unused, update: unused,
+    add: unused, update: unused, balances: async () => [], setOpening: unused,
   }
   const rates: RatesRepo = {
     load: async () => ({

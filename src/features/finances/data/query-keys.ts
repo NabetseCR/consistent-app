@@ -2,6 +2,8 @@
 export const financeKeys = {
   catalog: ['finances', 'catalog'],
   accounts: ['finances', 'accounts'],
+  /** Under 'accounts'; also refreshed whenever a transaction changes. */
+  balances: ['finances', 'accounts', 'balances'],
   rates: ['finances', 'rates'],
   goals: ['finances', 'goals'],
   debts: ['finances', 'debts'],
