@@ -3,11 +3,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Account } from '../data/accounts-repo'
 import type { Category } from '../data/catalog-repo'
-import type { NewRecurringItem } from '../data/recurring-repo'
+import type { NewRecurringItem, RecurringItem } from '../data/recurring-repo'
 import type { TxKind } from '../data/transactions-repo'
 import type { LinkTarget } from '../transactions/TransactionForm'
 import type { Freq } from '../domain/recurrence'
-import { parseAmount } from '../domain/money'
+import { amountInput, parseAmount } from '../domain/money'
 import { amountErrors } from '../amount-errors'
 
 export type RecurringOptions = { categories: Category[]; accounts: Account[]; debts: LinkTarget[]; goals: LinkTarget[] }
@@ -27,22 +27,36 @@ type Values = {
   every: string; freq: Freq; starts_on: string; ends_on: string
 }
 
-/** Adds a recurring item. Its currency is the account's; links are offered only in that currency. */
-export function RecurringForm({ options, today, onSubmit }: {
+/**
+ * Adds a recurring item, or edits `initial` in place (Save / Cancel). Its
+ * currency is the account's; links are offered only in that currency.
+ */
+export function RecurringForm({ options, today, onSubmit, initial, onCancel }: {
   options: RecurringOptions
   today: string
   onSubmit: (item: NewRecurringItem) => Promise<void>
+  initial?: RecurringItem
+  onCancel?: () => void
 }) {
   const locale = navigator.language
-  const accounts = options.accounts.filter((a) => !a.archived_at)
-  const defaults: Values = {
+  // An edit keeps what the item already points to, even if it was archived since.
+  const accounts = options.accounts.filter((a) => !a.archived_at || a.id === initial?.account_id)
+  const fresh: Values = {
     kind: 'expense', name: '', amount: '', account_id: accounts[0]?.id ?? '', category_id: '', link: '',
     every: '1', freq: 'months', starts_on: today, ends_on: '',
   }
+  const defaults: Values = initial
+    ? {
+        kind: initial.kind, name: initial.name, amount: amountInput(initial.amount, locale), account_id: initial.account_id,
+        category_id: initial.category_id,
+        link: initial.debt_id ? `debt:${initial.debt_id}` : initial.goal_id ? `goal:${initial.goal_id}` : '',
+        every: String(initial.every), freq: initial.freq, starts_on: initial.starts_on, ends_on: initial.ends_on ?? '',
+      }
+    : fresh
   const form = useForm<Values>({ defaultValues: defaults })
   const v = useWatch({ control: form.control })
   const account = accounts.find((a) => a.id === v.account_id)
-  const categories = options.categories.filter((c) => c.kind === v.kind && !c.archived_at)
+  const categories = options.categories.filter((c) => c.kind === v.kind && (!c.archived_at || c.id === initial?.category_id))
   // The database keeps a debt or goal in its own currency, so only matching ones can be linked.
   const debts = options.debts.filter((d) => d.currency === account?.currency)
   const goals = options.goals.filter((g) => g.currency === account?.currency)
@@ -68,14 +82,14 @@ export function RecurringForm({ options, today, onSubmit }: {
         debt_id: linkType === 'debt' ? linkId : null, goal_id: linkType === 'goal' ? linkId : null,
         freq: values.freq, every, starts_on: values.starts_on, ends_on: values.ends_on || null,
       })
-      form.reset({ ...defaults, kind: values.kind, account_id: values.account_id })
+      if (!initial) form.reset({ ...fresh, kind: values.kind, account_id: values.account_id })
     } catch (e) {
       form.setError('root', { message: (e as Error).message })
     }
   })
 
   return (
-    <form aria-label="New recurring item" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
+    <form aria-label={initial ? `Edit ${initial.name}` : 'New recurring item'} onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
       <fieldset className="flex gap-4 text-sm">
         <legend className="sr-only">Type</legend>
         {(['expense', 'income'] as const).map((k) => (
@@ -135,7 +149,8 @@ export function RecurringForm({ options, today, onSubmit }: {
         </label>
       </div>
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={isSubmitting}>Add</Button>
+        <Button type="submit" size="sm" disabled={isSubmitting}>{initial ? 'Save' : 'Add'}</Button>
+        {onCancel && <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
         {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
       </div>
     </form>
