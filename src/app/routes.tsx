@@ -9,6 +9,8 @@ import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
 import { createRatesRepo } from '@/features/finances/data/rates-repo'
 import { createTransactionsRepo } from '@/features/finances/data/transactions-repo'
 import { DebtsPage } from '@/features/finances/debts/DebtsPage'
+import { createRecurringRepo } from '@/features/finances/data/recurring-repo'
+import { RecurringPage } from '@/features/finances/recurring/RecurringPage'
 import { AreaLayout } from '@/components/AreaLayout'
 import { GoalsPage } from '@/features/finances/goals/GoalsPage'
 import { AccountsSection } from '@/features/finances/setup/AccountsSection'
@@ -52,6 +54,7 @@ import { HomePage } from './HomePage'
 export const financeScreens = [
   { path: 'setup', label: 'Setup' },
   { path: 'transactions', label: 'Transactions' },
+  { path: 'recurring', label: 'Recurring' },
   { path: 'budget', label: 'Budget' },
   { path: 'goals', label: 'Goals' },
   { path: 'debts', label: 'Debts' },
@@ -137,6 +140,18 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                   goals={createGoalsRepo(supabase)}
                   debts={createDebtsRepo(supabase)}
                   trips={tripOptions()}
+                />
+              ),
+            },
+            {
+              path: 'recurring',
+              element: (
+                <RecurringPage
+                  repo={createRecurringRepo(supabase)}
+                  catalog={createCatalogRepo(supabase)}
+                  accounts={createAccountsRepo(supabase)}
+                  debts={createDebtsRepo(supabase)}
+                  goals={createGoalsRepo(supabase)}
                 />
               ),
             },
