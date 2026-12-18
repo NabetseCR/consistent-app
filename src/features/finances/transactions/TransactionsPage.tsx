@@ -11,6 +11,8 @@ import type { DueDate, RecurringRepo } from '../data/recurring-repo'
 import { DueCard } from '../recurring/DueCard'
 import type { MonthSummary, Transaction, TransactionsRepo } from '../data/transactions-repo'
 import type { TripOptionsRepo } from '../data/trip-options'
+import type { TransfersRepo } from '../data/transfers-repo'
+import { TransfersCard } from '../transfers/TransfersCard'
 import { formatMoney } from '../domain/money'
 import { MonthHeading } from '@/components/MonthHeading'
 import { monthLabel } from '@/lib/month'
@@ -27,11 +29,13 @@ type Props = {
   trips: TripOptionsRepo
   /** When given, recurring dates that are due show above the form. */
   recurring?: RecurringRepo
+  /** When given, the month's transfers between accounts show below the form. */
+  transfers?: TransfersRepo
   today?: string
 }
 
 /** Container: month state, data loading and writes. Form and list are presentational. */
-export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts, trips, recurring, today = new Date().toLocaleDateString('en-CA') }: Props) {
+export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts, trips, recurring, transfers, today = new Date().toLocaleDateString('en-CA') }: Props) {
   const queryClient = useQueryClient()
   const [month, setMonth] = useState(today.slice(0, 7))
   const ledger = useQuery({ queryKey: financeKeys.month(month), queryFn: () => repo.loadMonth(month) })
@@ -41,6 +45,11 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
   const gl = useQuery({ queryKey: financeKeys.goals, queryFn: () => goals.load() })
   const dbt = useQuery({ queryKey: financeKeys.debts, queryFn: () => debts.load() })
   const trp = useQuery({ queryKey: financeKeys.tripOptions, queryFn: () => trips.load() })
+  const moves = useQuery({
+    queryKey: financeKeys.transfers(month),
+    queryFn: () => transfers?.loadMonth(month) ?? Promise.resolve(null),
+    enabled: !!transfers,
+  })
   const due = useQuery({
     queryKey: financeKeys.due(today),
     queryFn: () => recurring?.due(today) ?? Promise.resolve([]),
@@ -83,6 +92,7 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
     trips: t.trip_id && !tripNames.has(t.trip_id) ? [...trp.data, { id: t.trip_id, name: 'Current trip' }] : trp.data,
   })
   const bookId = ledger.data.bookId
+  const monthTransfers = moves.data
   return (
     <div className="flex flex-col gap-4">
       {heading}
@@ -127,6 +137,23 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
           />
         </CardContent>
       </Card>
+      {transfers && monthTransfers && (
+        <TransfersCard
+          accounts={acc.data.accounts}
+          transfers={monthTransfers.transfers}
+          rates={fx.data.rates}
+          base={base}
+          today={today}
+          onAdd={async (t) => {
+            await transfers.add(monthTransfers.bookId, t)
+            await refresh()
+          }}
+          onDelete={async (id) => {
+            await transfers.remove(id)
+            await refresh()
+          }}
+        />
+      )}
       <TransactionList
         transactions={ledger.data.transactions}
         categories={cat.data.categories}

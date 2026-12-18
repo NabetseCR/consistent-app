@@ -10,6 +10,7 @@ import type { RatesRepo } from '../data/rates-repo'
 import type { DueDate, RecurringItem, RecurringRepo } from '../data/recurring-repo'
 import type { Transaction, TransactionsRepo } from '../data/transactions-repo'
 import type { TripOptionsRepo } from '../data/trip-options'
+import type { NewTransfer, Transfer, TransfersRepo } from '../data/transfers-repo'
 import { monthBounds } from '@/lib/month'
 import { baseFromQuote } from '../domain/money'
 import { TransactionsPage } from './TransactionsPage'
@@ -469,5 +470,58 @@ describe('TransactionsPage recurring items due', () => {
     await userEvent.click(within(dueCard()).getByRole('button', { name: 'Record' }))
     expect(await within(dueCard()).findByRole('alert')).toHaveTextContent('Already recorded.')
     expect(within(dueCard()).getByRole('form', { name: 'Record Rent' })).toBeInTheDocument()
+  })
+})
+
+describe('TransactionsPage transfers', () => {
+  it("shows the month's transfers and saves a new one in the book", async () => {
+    const f = fakes()
+    const saved: [string, NewTransfer][] = []
+    const stored: Transfer[] = [{
+      id: 'tr-1', occurred_on: '2026-12-10', amount: '1000.00', currency: 'CRC', to_amount: '1000.00',
+      account_id: 'a-bac', to_account_id: 'a-cash', note: null,
+    }]
+    const asked: string[] = []
+    const transfers: TransfersRepo = {
+      loadMonth: async (month) => {
+        asked.push(month)
+        return { bookId: 'book-1', transfers: structuredClone(stored.filter((t) => t.occurred_on.startsWith(month))) }
+      },
+      add: async (book, t) => {
+        saved.push([book, t])
+        stored.push({ ...t, id: `tr-${stored.length + 1}` })
+      },
+      remove: unused,
+    }
+    const accounts = {
+      ...f.repos.accounts,
+      load: async () => ({
+        bookId: 'book-1',
+        accounts: [
+          { id: 'a-bac', name: 'BAC Colones', currency: 'CRC', kind: 'savings' as const, archived_at: null },
+          { id: 'a-cash', name: 'Cash', currency: 'CRC', kind: 'cash' as const, archived_at: null },
+        ],
+      }),
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TransactionsPage {...f.repos} accounts={accounts} transfers={transfers} today="2026-12-13" />
+      </QueryClientProvider>,
+    )
+    const card = await screen.findByRole('region', { name: 'Transfers' })
+    expect(asked).toEqual(['2026-12'])
+    expect(within(card).getByRole('listitem', { name: 'BAC Colones to Cash' })).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'New transfer' }))
+    const form = within(card).getByRole('form', { name: 'New transfer' })
+    await userEvent.selectOptions(within(form).getByLabelText('To'), 'Cash')
+    await userEvent.type(within(form).getByLabelText('Amount'), '2000')
+    await userEvent.click(within(form).getByRole('button', { name: 'Save transfer' }))
+    expect(saved[0]).toEqual(['book-1', expect.objectContaining({ amount: '2000.00', to_account_id: 'a-cash', fx_quote: '520' })])
+    expect(await within(card).findAllByRole('listitem', { name: 'BAC Colones to Cash' })).toHaveLength(2)
+  })
+
+  it('shows no Transfers card without the repo', async () => {
+    await renderPage()
+    expect(screen.queryByRole('region', { name: 'Transfers' })).not.toBeInTheDocument()
   })
 })
