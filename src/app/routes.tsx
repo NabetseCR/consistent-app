@@ -43,6 +43,7 @@ import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
 import { GospelCard } from '@/features/dashboard/GospelCard'
 import { MoneyCard } from '@/features/dashboard/MoneyCard'
+import { RecurringCard } from '@/features/dashboard/RecurringCard'
 import { TripCard } from '@/features/dashboard/TripCard'
 import { createBrowserPushDevice } from '@/features/reminders/push-device'
 import { createPushRepo } from '@/features/reminders/push-repo'
@@ -104,6 +105,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                 appointments={createAppointmentsRepo(supabase)}
                 habits={createHabitsRepo(supabase, deviceTimezone())}
               />
+              <RecurringCard recurring={createRecurringRepo(supabase)} />
               <MoneyCard budget={createBudgetRepo(supabase)} catalog={createCatalogRepo(supabase)} />
               <GospelCard study={createStudyRepo(supabase)} plans={createPlansRepo(supabase)} />
               <TripCard trips={tripsRepo()} />

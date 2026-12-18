@@ -4,7 +4,7 @@ import { signInAsOwner } from './sign-in'
 test.setTimeout(120_000)
 // Recording goes through the real insert with the recurring link and RLS:
 // once recorded or skipped, the date must stay out of Due after a reload.
-test('records one due recurring item and skips another', async ({ page }) => {
+test('records one due recurring item and skips another, from Home to Transactions', async ({ page }) => {
   await signInAsOwner(page)
   const finances = page.getByRole('navigation', { name: 'Finances' })
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Finances' }).click()
@@ -32,7 +32,11 @@ test('records one due recurring item and skips another', async ({ page }) => {
     await expect(page.getByRole('listitem', { name })).toBeVisible()
   }
 
-  await finances.getByRole('link', { name: 'Transactions' }).click()
+  const main = page.getByRole('navigation', { name: 'Main' })
+  await main.getByRole('link', { name: 'Home' }).click()
+  const home = page.getByRole('region', { name: 'Due' })
+  await expect(home.getByText('2 recurring items to record')).toBeVisible()
+  await home.getByRole('link', { name: 'Record or skip' }).click()
   const due = page.getByRole('region', { name: 'Due' })
   await expect(due.getByRole('listitem', { name: 'Rent' })).toContainText('Due today')
   await due.getByRole('button', { name: 'Record Rent' }).click()
@@ -46,5 +50,8 @@ test('records one due recurring item and skips another', async ({ page }) => {
   await expect(due.getByText(/Skipped Gym for/)).toBeVisible()
   await page.reload()
   await expect(page.getByRole('list', { name: 'Transactions' }).getByText('≈ $52.00')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Due' })).toBeHidden()
+  await main.getByRole('link', { name: 'Home' }).click()
+  await expect(page.getByRole('region', { name: 'Money' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Due' })).toBeHidden()
 })
