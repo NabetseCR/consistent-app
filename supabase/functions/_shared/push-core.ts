@@ -58,7 +58,7 @@ export async function deliver(deps: PushDeps, ownerId: string, payload: PushPayl
 }
 
 /** A row of public.claim_due_reminders(): already claimed, so send it now or never. */
-export type DueReminder = PushPayload & { owner_id: string; kind: 'dose' | 'appointment' }
+export type DueReminder = PushPayload & { owner_id: string; kind: 'dose' | 'appointment' | 'recurring' }
 
 /** Constant-time string comparison, so a wrong key reveals nothing through timing. */
 function safeEqual(a: string, b: string) {
