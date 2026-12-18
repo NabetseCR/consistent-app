@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { seedOwnerAtAal1 } from './sign-in'
 
-const financeScreens = ['Setup', 'Transactions', 'Budget', 'Goals', 'Debts']
+const financeScreens = ['Setup', 'Transactions', 'Recurring', 'Budget', 'Goals', 'Debts']
 
 // Real Auth + REST on the local stack; may wait up to one TOTP window (30 s).
 test.setTimeout(90_000)
