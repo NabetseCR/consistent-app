@@ -9,6 +9,23 @@ export type BudgetRow = { category_id: string; planned: string; spent: string; r
 export type BucketShare = { bucket_id: string; target_pct: string; planned_pct: string | null; spent_pct: string | null }
 /** From expected_income: income recorded this month plus recurring income still to come, in base currency. */
 export type ExpectedIncome = { recorded: string; upcoming: string; expected: string; unconverted: number }
+/** How a category is planned in the template; null leaves it out. */
+export type TemplatePlan = { way: 'share'; pct: string } | { way: 'fixed'; amount: string } | { way: 'recurring' }
+/**
+ * One active expense category, from template_lines. amount and pct (of expected income) are null outside the
+ * template; pct is also null when nothing is expected. recurring is the month's recurring expenses in it.
+ * total and total_pct repeat on every row.
+ */
+export type TemplateLine = {
+  category_id: string
+  way: TemplatePlan['way'] | null
+  amount: string | null
+  pct: string | null
+  recurring: string
+  unconverted: number
+  total: string
+  total_pct: string | null
+}
 export type BudgetMonth = {
   bookId: string
   baseCurrency: string
@@ -17,6 +34,7 @@ export type BudgetMonth = {
   summary: MonthSummary | null
   shares: BucketShare[]
   expected: ExpectedIncome
+  template: TemplateLine[]
   previousHasPlan: boolean
 }
 
@@ -24,8 +42,9 @@ export type BudgetMonth = {
 export type BudgetRepo = {
   loadMonth(month: string): Promise<BudgetMonth>
   startPlan(bookId: string, month: string, copyPrevious: boolean): Promise<void>
-  /** Creates the plan if needed; template categories get expected income x their share. */
+  /** Creates the plan if needed; template categories get their template amount. */
   fillFromTemplate(bookId: string, month: string): Promise<void>
+  setTemplate(categoryId: string, plan: TemplatePlan | null): Promise<void>
   setPlanned(bookId: string, budgetId: string, categoryId: string, planned: string): Promise<void>
 }
 
@@ -41,7 +60,7 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
     async loadMonth(month) {
       const book = await personalBook(db)
       const args = { p_book: book.id, p_month: first(month) }
-      const [id, previousId, rows, summary, shares, expected] = await Promise.all([
+      const [id, previousId, rows, summary, shares, expected, template] = await Promise.all([
         budgetId(book.id, month),
         budgetId(book.id, shiftMonth(month, -1)),
         db
@@ -57,6 +76,9 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
           .maybeSingle(),
         db.rpc('budget_shares', args).select('bucket_id, target_pct::text, planned_pct::text, spent_pct::text'),
         db.rpc('expected_income', args).select('recorded::text, upcoming::text, expected::text, unconverted').single(),
+        db
+          .rpc('template_lines', args)
+          .select('category_id, way, amount::text, pct::text, recurring::text, unconverted, total::text, total_pct::text'),
       ])
       const previousLines = previousId
         ? (await db.from('budget_lines').select('id', { count: 'exact', head: true }).eq('budget_id', previousId)).count
@@ -70,6 +92,7 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
         // The untyped client reads a set-returning rpc as one row; it returns every bucket.
         shares: check<BucketShare[]>({ data: shares.data as BucketShare[] | null, error: shares.error }),
         expected: check<ExpectedIncome>(expected),
+        template: check<TemplateLine[]>({ data: template.data as TemplateLine[] | null, error: template.error }),
         previousHasPlan: (previousLines ?? 0) > 0,
       }
     },
@@ -90,6 +113,16 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
 
     async fillFromTemplate(bookId, month) {
       check(await db.rpc('plan_from_template', { p_book: bookId, p_month: first(month) }))
+    },
+
+    async setTemplate(categoryId, plan) {
+      // One way per category: the others are cleared in the same write.
+      const patch = {
+        plan_pct: plan?.way === 'share' ? plan.pct : null,
+        plan_amount: plan?.way === 'fixed' ? plan.amount : null,
+        plan_recurring: plan?.way === 'recurring',
+      }
+      check(await db.from('categories').update(patch).eq('id', categoryId))
     },
 
     async setPlanned(bookId, budget, categoryId, planned) {

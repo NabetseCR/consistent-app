@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { BucketShare, BudgetRepo, BudgetRow, ExpectedIncome } from '../data/budget-repo'
+import type { BucketShare, BudgetRepo, BudgetRow, ExpectedIncome, TemplateLine, TemplatePlan } from '../data/budget-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
 import type { MonthSummary } from '../data/transactions-repo'
 import { shiftMonth } from '@/lib/month'
@@ -17,18 +17,50 @@ const money = (c: bigint) => {
   return `${c < 0n ? '-' : ''}${s.slice(0, -2)}.${s.slice(-2)}`
 }
 
+const CATEGORIES = [
+  { id: 'food', bucket_id: 'needs', name: 'Food', kind: 'expense', archived_at: null, sort_order: 0 },
+  { id: 'gas', bucket_id: 'needs', name: 'Gas', kind: 'expense', archived_at: null, sort_order: 1 },
+  { id: 'gym', bucket_id: 'wants', name: 'Gym', kind: 'expense', archived_at: null, sort_order: 0 },
+  { id: 'old', bucket_id: 'wants', name: 'Old', kind: 'expense', archived_at: '2026-01-01', sort_order: 1 },
+  { id: 'trip', bucket_id: 'savings', name: 'Trip', kind: 'expense', archived_at: null, sort_order: 0 },
+  { id: 'salary', bucket_id: 'needs', name: 'Salary', kind: 'income', archived_at: null, sort_order: 9 },
+].map((c) => ({ ...c, kind: c.kind as 'income' | 'expense' }))
+const thousand = { recorded: '0', upcoming: '1000.00', expected: '1000.00', unconverted: 0 }
+
 /** Mirrors budget_vs_actual, including its shape: a missing side is coalesce(x, 0), so '0', not '0.00'. */
 function fakes(
   spent: Record<string, Record<string, string>> = {},
   plans: Record<string, Record<string, string>> = {},
   shares: BucketShare[] = [],
-  /** What expected_income returns, and what plan_from_template would write per category. */
-  opts: { expected?: ExpectedIncome; filled?: Record<string, string>; template?: Record<string, string>; summary?: MonthSummary } = {},
+  /** What expected_income returns, the template and recurring expenses per category, and what plan_from_template would write. */
+  opts: {
+    expected?: ExpectedIncome
+    filled?: Record<string, string>
+    template?: Record<string, TemplatePlan>
+    recurring?: Record<string, string>
+    unconverted?: Record<string, number>
+    summary?: MonthSummary
+  } = {},
 ) {
   const expected = opts.expected ?? { recorded: '0', upcoming: '0', expected: '0', unconverted: 0 }
   const filled: string[] = []
-  const template: Record<string, string | null> = { ...opts.template }
-  const shareUpdates: [string, string | null][] = []
+  const template: Record<string, TemplatePlan | null> = { ...opts.template }
+  const templateUpdates: [string, TemplatePlan | null][] = []
+  // Mirrors template_lines: one row per active expense category, totals on every row.
+  const templateLines = (): TemplateLine[] => {
+    const income = Number(expected.expected)
+    const lines = CATEGORIES.filter((c) => c.kind === 'expense' && !c.archived_at).map((c) => {
+      const plan = template[c.id] ?? null
+      const recurring = opts.recurring?.[c.id] ?? '0.00'
+      const amount = !plan ? null
+        : plan.way === 'share' ? (income * Number(plan.pct) / 100).toFixed(2)
+        : plan.way === 'fixed' ? plan.amount : recurring
+      const pct = !plan ? null : plan.way === 'share' ? plan.pct : income > 0 ? (Number(amount) * 100 / income).toFixed(2) : null
+      return { category_id: c.id, way: plan?.way ?? null, amount, pct, recurring, unconverted: opts.unconverted?.[c.id] ?? 0 }
+    })
+    const total = lines.reduce((sum, l) => sum + Number(l.amount ?? 0), 0)
+    return lines.map((l) => ({ ...l, total: total.toFixed(2), total_pct: income > 0 ? (total * 100 / income).toFixed(2) : null }))
+  }
   const budget: BudgetRepo = {
     loadMonth: async (month) => {
       const plan = plans[month]
@@ -41,6 +73,7 @@ function fakes(
       const previous = plans[shiftMonth(month, -1)]
       return {
         bookId: 'book-1', baseCurrency: 'USD', budgetId: plan ? `b-${month}` : null, rows, summary: opts.summary ?? null, shares, expected,
+        template: templateLines(),
         previousHasPlan: !!previous && Object.keys(previous).length > 0,
       }
     },
@@ -55,6 +88,10 @@ function fakes(
       const month = budgetId.slice(2)
       plans[month] = { ...plans[month], [category]: planned }
     },
+    setTemplate: async (category, plan) => {
+      templateUpdates.push([category, plan])
+      template[category] = plan
+    },
   }
   const catalog: CatalogRepo = {
     load: async () => ({
@@ -64,23 +101,11 @@ function fakes(
         { id: 'wants', name: 'Wants', kind: 'wants', target_pct: 30, sort_order: 1 },
         { id: 'savings', name: 'Savings', kind: 'savings', target_pct: 20, sort_order: 2 },
       ],
-      categories: [
-        { id: 'food', bucket_id: 'needs', name: 'Food', kind: 'expense', archived_at: null, sort_order: 0 },
-        { id: 'gas', bucket_id: 'needs', name: 'Gas', kind: 'expense', archived_at: null, sort_order: 1 },
-        { id: 'gym', bucket_id: 'wants', name: 'Gym', kind: 'expense', archived_at: null, sort_order: 0 },
-        { id: 'old', bucket_id: 'wants', name: 'Old', kind: 'expense', archived_at: '2026-01-01', sort_order: 1 },
-        { id: 'trip', bucket_id: 'savings', name: 'Trip', kind: 'expense', archived_at: null, sort_order: 0 },
-        { id: 'salary', bucket_id: 'needs', name: 'Salary', kind: 'income', archived_at: null, sort_order: 9 },
-      ].map((c) => ({ ...c, kind: c.kind as 'income' | 'expense', plan_pct: template[c.id] ?? null })),
+      categories: CATEGORIES,
     }),
-    applyStarterPlan: unused, addCategory: unused, updateBucket: unused,
-    updateCategory: async (id, patch) => {
-      if (patch.plan_pct === undefined) throw new Error('not used here')
-      shareUpdates.push([id, patch.plan_pct])
-      template[id] = patch.plan_pct
-    },
+    applyStarterPlan: unused, addCategory: unused, updateBucket: unused, updateCategory: unused,
   }
-  return { plans, filled, shareUpdates, repos: { repo: budget, catalog } }
+  return { plans, filled, templateUpdates, repos: { repo: budget, catalog } }
 }
 
 function renderPage(f = fakes()) {
@@ -140,7 +165,7 @@ describe('BudgetPage', () => {
   it('starts the month from the template', async () => {
     const { plans, filled } = renderPage(fakes({}, {}, [], {
       expected: { recorded: '0', upcoming: '2300.00', expected: '2300.00', unconverted: 0 },
-      template: { food: '10.00' },
+      template: { food: { way: 'share', pct: '10.00' } },
       filled: { food: '230.00' },
     }))
     await userEvent.click(await screen.findByRole('button', { name: 'Start from template' }))
@@ -152,11 +177,11 @@ describe('BudgetPage', () => {
   it('fills an existing plan from the template only after confirming', async () => {
     const { filled } = renderPage(fakes({}, { '2026-12': { food: '100.00', gym: '45.00' } }, [], {
       expected: { recorded: '0', upcoming: '2300.00', expected: '2300.00', unconverted: 0 },
-      template: { food: '10.00' },
+      template: { food: { way: 'share', pct: '10.00' } },
       filled: { food: '230.00' },
     }))
     await userEvent.click(await screen.findByRole('button', { name: 'Fill from template' }))
-    expect(screen.getByText('Categories in the template get expected income × their share. Others stay.')).toBeInTheDocument()
+    expect(screen.getByText('Template categories get their amount: fixed, a share of expected income, or their recurring expenses. Others stay.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(filled).toEqual([])
     await userEvent.click(screen.getByRole('button', { name: 'Fill from template' }))
@@ -224,35 +249,84 @@ describe('BudgetPage', () => {
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Old$300.50', 'Food$120.00', 'Gas$40.00'])
   })
 
-  it('keeps a share of income per category and totals the template', async () => {
-    const { shareUpdates } = renderPage(fakes({}, {}, [], { template: { food: '10.00' } }))
+  it("shows each template category's amount next to its share of expected income", async () => {
+    renderPage(fakes({}, {}, [], {
+      expected: thousand,
+      template: { food: { way: 'share', pct: '10.00' }, gas: { way: 'fixed', amount: '400.00' }, gym: { way: 'recurring' } },
+      recurring: { gym: '500.00', trip: '20.00' },
+    }))
     const card = await screen.findByRole('region', { name: 'Template' })
     expect(within(card).getByLabelText('Share for Food')).toHaveValue('10')
-    expect(within(card).queryByLabelText('Share for Old')).not.toBeInTheDocument()
-    expect(within(card).queryByLabelText('Share for Salary')).not.toBeInTheDocument()
-    await userEvent.type(within(card).getByLabelText('Share for Gas'), '25.5')
-    await userEvent.tab()
-    expect(await within(card).findByText('Template total 35.5% of income')).toBeInTheDocument()
-    await userEvent.clear(within(card).getByLabelText('Share for Food'))
-    await userEvent.tab()
-    expect(await within(card).findByText('Template total 25.5% of income')).toBeInTheDocument()
-    expect(shareUpdates).toEqual([['gas', '25.50'], ['food', null]])
+    expect(within(card).getByLabelText('Amount for Gas')).toHaveValue('400.00')
+    expect(within(card).getByLabelText('How to plan Gym')).toHaveValue('recurring')
+    expect(within(card).getByText('$100.00 · 10% of income')).toBeInTheDocument()
+    expect(within(card).getByText('$400.00 · 40% of income')).toBeInTheDocument()
+    expect(within(card).getByText('$500.00 · 50% of income, from recurring expenses')).toBeInTheDocument()
+    expect(within(card).getByLabelText('How to plan Trip')).toHaveValue('')
+    expect(within(card).getByRole('option', { name: 'Recurring expenses ($20.00)' })).toBeInTheDocument()
+    expect(within(card).queryByLabelText('How to plan Old')).not.toBeInTheDocument()
+    expect(within(card).queryByLabelText('How to plan Salary')).not.toBeInTheDocument()
+    expect(within(card).getByText('Template total $1,000.00 · 100% of expected income')).toBeInTheDocument()
   })
 
-  it('rejects a share outside 0 to 100 without saving', async () => {
-    const { shareUpdates } = renderPage()
+  it('plans a fixed cost as an amount and shows its share of income', async () => {
+    const { templateUpdates } = renderPage(fakes({}, {}, [], { expected: thousand }))
     const card = await screen.findByRole('region', { name: 'Template' })
+    await userEvent.selectOptions(within(card).getByLabelText('How to plan Gas'), 'Fixed amount')
+    await userEvent.type(within(card).getByLabelText('Amount for Gas'), '500')
+    await userEvent.tab()
+    expect(await within(card).findByText('$500.00 · 50% of income')).toBeInTheDocument()
+    expect(templateUpdates).toEqual([['gas', { way: 'fixed', amount: '500.00' }]])
+  })
+
+  it("follows a category's recurring expenses", async () => {
+    const { templateUpdates } = renderPage(fakes({}, {}, [], { expected: thousand, recurring: { gym: '500.00' }, unconverted: { gym: 1 } }))
+    const card = await screen.findByRole('region', { name: 'Template' })
+    await userEvent.selectOptions(within(card).getByLabelText('How to plan Gym'), 'Recurring expenses ($500.00)')
+    expect(await within(card).findByText('$500.00 · 50% of income, from recurring expenses')).toBeInTheDocument()
+    expect(within(card).getByText('1 recurring date has no exchange rate yet, so it is not counted.')).toBeInTheDocument()
+    expect(templateUpdates).toEqual([['gym', { way: 'recurring' }]])
+  })
+
+  it('keeps the amount when switching how a category is planned, and can leave it out', async () => {
+    const { templateUpdates } = renderPage(fakes({}, {}, [], { expected: thousand, template: { gas: { way: 'fixed', amount: '400.00' } } }))
+    const card = await screen.findByRole('region', { name: 'Template' })
+    await userEvent.selectOptions(within(card).getByLabelText('How to plan Gas'), '% of income')
+    expect(await within(card).findByLabelText('Share for Gas')).toHaveValue('40')
+    await userEvent.selectOptions(within(card).getByLabelText('How to plan Gas'), 'Not planned')
+    expect(await within(card).findByText('Template total $0.00 · 0% of expected income')).toBeInTheDocument()
+    expect(templateUpdates).toEqual([['gas', { way: 'share', pct: '40.00' }], ['gas', null]])
+  })
+
+  it('rejects a share outside 0 to 100 or a bad amount without saving', async () => {
+    const { templateUpdates } = renderPage(fakes({}, {}, [], { expected: thousand }))
+    const card = await screen.findByRole('region', { name: 'Template' })
+    await userEvent.selectOptions(within(card).getByLabelText('How to plan Gas'), '% of income')
     await userEvent.type(within(card).getByLabelText('Share for Gas'), '120')
     await userEvent.tab()
     expect(await within(card).findByRole('alert')).toHaveTextContent('Gas: Enter a share from 0 to 100, with at most 2 decimals.')
-    expect(shareUpdates).toEqual([])
+    await userEvent.selectOptions(within(card).getByLabelText('How to plan Food'), 'Fixed amount')
+    await userEvent.type(within(card).getByLabelText('Amount for Food'), '12.345')
+    await userEvent.tab()
+    expect(await within(card).findByRole('alert')).toHaveTextContent('Food: Use at most 2 decimals.')
+    expect(templateUpdates).toEqual([])
   })
 
-  it('warns when the template plans more than all of income', async () => {
-    renderPage(fakes({}, {}, [], { template: { food: '60.00', gym: '45.00' } }))
+  it('warns when the template plans more than all of expected income', async () => {
+    renderPage(fakes({}, {}, [], {
+      expected: thousand,
+      template: { food: { way: 'fixed', amount: '600.00' }, gym: { way: 'fixed', amount: '450.00' } },
+    }))
     const card = await screen.findByRole('region', { name: 'Template' })
-    expect(await within(card).findByText('Template total 105% of income')).toBeInTheDocument()
-    expect(within(card).getByText('More than all of your income.')).toBeInTheDocument()
+    expect(await within(card).findByText('Template total $1,050.00 · 105% of expected income')).toBeInTheDocument()
+    expect(within(card).getByText('More than all of your expected income.')).toBeInTheDocument()
+  })
+
+  it('shows amounts alone until income is expected', async () => {
+    renderPage(fakes({}, {}, [], { template: { gas: { way: 'fixed', amount: '400.00' } } }))
+    const card = await screen.findByRole('region', { name: 'Template' })
+    expect(within(card).getByText('$400.00')).toBeInTheDocument()
+    expect(within(card).getByText('Template total $400.00')).toBeInTheDocument()
   })
 
   it('moves between months', async () => {

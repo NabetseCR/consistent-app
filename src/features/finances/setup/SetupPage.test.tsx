@@ -20,12 +20,12 @@ function fakeRepo(): CatalogRepo {
         const bucketId = id()
         db.buckets.push({ id: bucketId, name: b.name, kind: b.kind, target_pct: b.targetPct, sort_order: b.sortOrder })
         for (const c of b.categories)
-          db.categories.push({ id: id(), bucket_id: bucketId, name: c.name, kind: c.kind, archived_at: null, sort_order: c.sortOrder, plan_pct: null })
+          db.categories.push({ id: id(), bucket_id: bucketId, name: c.name, kind: c.kind, archived_at: null, sort_order: c.sortOrder })
       }
     },
     addCategory: async (_book, { bucketId, name, kind }) => {
       assertFree(name, db.categories)
-      db.categories.push({ id: id(), bucket_id: bucketId, name, kind, archived_at: null, sort_order: 999, plan_pct: null })
+      db.categories.push({ id: id(), bucket_id: bucketId, name, kind, archived_at: null, sort_order: 999 })
     },
     updateCategory: async (catId, patch) => {
       if (patch.name) assertFree(patch.name, db.categories)
