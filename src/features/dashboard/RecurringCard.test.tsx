@@ -6,7 +6,7 @@ import type { DueDate, RecurringItem, RecurringRepo } from '@/features/finances/
 import { RecurringCard } from './RecurringCard'
 
 const item = (id: string, name: string, kind: 'income' | 'expense' = 'expense'): RecurringItem => ({
-  id, name, kind, amount: '250000.00', currency: 'CRC', account_id: 'a', category_id: 'c',
+  id, name, kind, amount: '250000.00', currency: 'CRC', account_id: 'a', category_id: 'c', to_account_id: null,
   debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-01', ends_on: null, paused: false,
 })
 

@@ -23,7 +23,7 @@ const goals = [{ goal_id: 'goal-trip', name: 'Trip', currency: 'USD', archived_a
 
 const item = (over: Partial<RecurringItem>): RecurringItem => ({
   id: 'rec-rent', name: 'Rent', kind: 'expense', amount: '250000.00', currency: 'CRC', account_id: 'acc-bank', category_id: 'cat-rent',
-  debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-01', ends_on: null, paused: false, ...over,
+  to_account_id: null, debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-01', ends_on: null, paused: false, ...over,
 })
 
 function fakes(items: RecurringItem[] = [item({})], accountList = accounts) {
@@ -97,6 +97,13 @@ describe('RecurringPage', () => {
     expect(screen.getByRole('listitem', { name: 'Haircut' })).toHaveTextContent('Every 2 weeks on Fridays · Paused')
   })
 
+  it('describes a transfer by where the money goes', async () => {
+    await renderPage(fakes([
+      item({ id: 'rec-save', name: 'Savings', kind: 'transfer', amount: '50000.00', category_id: null, to_account_id: 'acc-usd' }),
+    ]))
+    expect(await screen.findByRole('listitem', { name: 'Savings' })).toHaveTextContent('Transfer · Bank → Dollars')
+  })
+
   it('says how to start when there are no items', async () => {
     await renderPage(fakes([]))
     expect(await screen.findByText(/No recurring items yet/)).toBeInTheDocument()
@@ -110,10 +117,30 @@ describe('RecurringPage', () => {
     await userEvent.selectOptions(field('Category'), 'Rent')
     await userEvent.click(within(form()).getByRole('button', { name: 'Add' }))
     expect(added).toEqual([{
-      name: 'Rent', kind: 'expense', amount: '250000.00', currency: 'CRC', account_id: 'acc-bank', category_id: 'cat-rent',
+      name: 'Rent', kind: 'expense', amount: '250000.00', currency: 'CRC', account_id: 'acc-bank', to_account_id: null, category_id: 'cat-rent',
       debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-18', ends_on: null,
     }])
     expect(await screen.findByRole('listitem', { name: 'Rent' })).toHaveTextContent('Monthly on the 18th')
+  })
+
+  it('adds a transfer to another account, which has no category', async () => {
+    const { added } = await renderPage(fakes([]))
+    await userEvent.click(within(form()).getByLabelText('Transfer'))
+    expect(within(form()).queryByLabelText('Category')).not.toBeInTheDocument()
+    await userEvent.type(field('Name'), 'Savings')
+    await userEvent.type(field('Amount'), '50000')
+    await userEvent.click(within(form()).getByRole('button', { name: 'Add' }))
+    expect(within(form()).getByRole('alert')).toHaveTextContent('Pick where the money goes.')
+    await userEvent.selectOptions(field('To'), 'Bank')
+    await userEvent.click(within(form()).getByRole('button', { name: 'Add' }))
+    expect(within(form()).getByRole('alert')).toHaveTextContent('Pick two different accounts.')
+    await userEvent.selectOptions(field('To'), 'Dollars')
+    await userEvent.click(within(form()).getByRole('button', { name: 'Add' }))
+    expect(added).toEqual([{
+      name: 'Savings', kind: 'transfer', amount: '50000.00', currency: 'CRC', account_id: 'acc-bank', to_account_id: 'acc-usd', category_id: null,
+      debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-18', ends_on: null,
+    }])
+    expect(await screen.findByRole('listitem', { name: 'Savings' })).toHaveTextContent('Transfer · Bank → Dollars')
   })
 
   it('adds the salary twice a month, which has no interval', async () => {
@@ -206,7 +233,7 @@ describe('RecurringPage', () => {
       await userEvent.type(within(edit).getByLabelText('Amount'), '275000')
       await userEvent.click(within(edit).getByRole('button', { name: 'Save' }))
       expect(updated).toEqual([['rec-rent', {
-        name: 'Rent', kind: 'expense', amount: '275000.00', currency: 'CRC', account_id: 'acc-bank', category_id: 'cat-rent',
+        name: 'Rent', kind: 'expense', amount: '275000.00', currency: 'CRC', account_id: 'acc-bank', to_account_id: null, category_id: 'cat-rent',
         debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-01', ends_on: null,
       }]])
       expect(await screen.findByRole('listitem', { name: 'Rent' })).toHaveTextContent(/CRC\s275,000\.00/)
@@ -221,6 +248,18 @@ describe('RecurringPage', () => {
       expect(within(edit).getByLabelText('Link')).toHaveValue('debt:debt-car')
       await userEvent.click(within(edit).getByRole('button', { name: 'Save' }))
       expect(updated[0]?.[1]).toMatchObject({ account_id: 'acc-old', debt_id: 'debt-car' })
+    })
+
+    it('edits a transfer, keeping where the money goes', async () => {
+      const { updated } = await renderPage(fakes([
+        item({ id: 'rec-save', name: 'Savings', kind: 'transfer', amount: '50000.00', category_id: null, to_account_id: 'acc-usd' }),
+      ]))
+      await userEvent.click(screen.getByRole('button', { name: 'Edit Savings' }))
+      const edit = editor('Savings')
+      expect(within(edit).getByLabelText('Transfer')).toBeChecked()
+      expect(within(edit).getByLabelText('To')).toHaveValue('acc-usd')
+      await userEvent.click(within(edit).getByRole('button', { name: 'Save' }))
+      expect(updated[0]?.[1]).toMatchObject({ kind: 'transfer', to_account_id: 'acc-usd', category_id: null })
     })
 
     it('cancels an edit without saving', async () => {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { AccountsRepo } from '../data/accounts-repo'
@@ -7,7 +7,7 @@ import type { CatalogRepo } from '../data/catalog-repo'
 import type { Debt, DebtsRepo } from '../data/debts-repo'
 import type { Goal, GoalsRepo } from '../data/goals-repo'
 import type { RatesRepo } from '../data/rates-repo'
-import type { DueDate, RecurringItem, RecurringRepo } from '../data/recurring-repo'
+import type { DueDate, Recorded, RecurringItem, RecurringRepo } from '../data/recurring-repo'
 import type { Transaction, TransactionsRepo } from '../data/transactions-repo'
 import type { TripOptionsRepo } from '../data/trip-options'
 import type { NewTransfer, Transfer, TransfersRepo } from '../data/transfers-repo'
@@ -82,7 +82,7 @@ function fakes() {
   const trips: TripOptionsRepo = { load: async () => [{ id: 't-japan', name: 'Japan' }] }
   // Due dates as recurring_schedule leaves them: neither recorded nor skipped.
   const due: DueDate[] = []
-  const confirmed: { itemId: string; dueOn: string; tx: Omit<Transaction, 'id' | 'amount_base'> }[] = []
+  const confirmed: { itemId: string; dueOn: string; tx: Recorded }[] = []
   const skips: string[] = []
   const recurring: RecurringRepo = {
     load: unused, add: unused, update: unused, setPaused: unused, remove: unused,
@@ -90,7 +90,7 @@ function fakes() {
     confirm: async (_book, itemId, dueOn, tx) => {
       if (confirmed.some((c) => c.itemId === itemId && c.dueOn === dueOn)) throw new Error('Already recorded.')
       confirmed.push({ itemId, dueOn, tx })
-      await transactions.add('book-1', tx)
+      if (tx.kind !== 'transfer') await transactions.add('book-1', tx)
       due.splice(due.findIndex((d) => d.item.id === itemId && d.due_on === dueOn), 1)
     },
     skip: async (_book, itemId, dueOn) => {
@@ -107,7 +107,7 @@ function fakes() {
 
 const recurringItem = (over: Partial<RecurringItem>): RecurringItem => ({
   id: 'rec-rent', name: 'Rent', kind: 'expense', amount: '250000.00', currency: 'CRC', account_id: 'a-bac', category_id: 'c-food',
-  debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-01', ends_on: null, paused: false, ...over,
+  to_account_id: null, debt_id: null, goal_id: null, freq: 'months', every: 1, starts_on: '2026-12-01', ends_on: null, paused: false, ...over,
 })
 const dueItems: Record<string, RecurringItem> = {
   'rec-rent': recurringItem({}),
@@ -460,6 +460,44 @@ describe('TransactionsPage recurring items due', () => {
     await userEvent.click(within(dueCard()).getByRole('button', { name: 'Undo' }))
     expect(await within(dueCard()).findByRole('listitem', { name: 'Rent' })).toBeInTheDocument()
     expect(skips).toEqual(['rec-rent@2026-12-01', 'undo rec-rent@2026-12-01'])
+  })
+
+  it('records a due transfer, asking what arrived when the currencies differ', async () => {
+    const f = fakes()
+    f.repos.accounts = {
+      ...f.repos.accounts,
+      load: async () => ({
+        bookId: 'book-1',
+        accounts: [
+          { id: 'a-bac', name: 'BAC Colones', currency: 'CRC', kind: 'savings', archived_at: null },
+          { id: 'a-usd', name: 'BAC Dollars', currency: 'USD', kind: 'savings', archived_at: null },
+        ],
+      }),
+    }
+    f.due.push({
+      item: recurringItem({ id: 'rec-save', name: 'Savings', kind: 'transfer', amount: '52000.00', category_id: null, to_account_id: 'a-usd' }),
+      due_on: '2026-12-01',
+    })
+    const { confirmed } = await renderPage(f)
+    await userEvent.click(await within(dueCard()).findByRole('button', { name: 'Record Savings' }))
+    const form = within(dueCard()).getByRole('form', { name: 'Record Savings' })
+    expect(within(form).getByLabelText('From')).toHaveValue('a-bac')
+    expect(within(form).getByLabelText('To')).toHaveValue('a-usd')
+    expect(within(form).getByLabelText('Amount')).toHaveValue('52000.00')
+    expect(within(form).getByLabelText('Date')).toHaveValue('2026-12-01')
+    await userEvent.click(within(form).getByRole('button', { name: 'Record' }))
+    expect(within(form).getByRole('alert')).toHaveTextContent('Enter the amount that arrived.')
+    await userEvent.type(within(form).getByLabelText('Arrived'), '100')
+    await userEvent.click(within(form).getByRole('button', { name: 'Record' }))
+
+    expect(confirmed).toEqual([{
+      itemId: 'rec-save', dueOn: '2026-12-01',
+      tx: {
+        kind: 'transfer', occurred_on: '2026-12-01', amount: '52000.00', currency: 'CRC', to_amount: '100.00', fx_quote: '520',
+        account_id: 'a-bac', to_account_id: 'a-usd', note: null,
+      },
+    }])
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Due' })).not.toBeInTheDocument())
   })
 
   it('shows why recording failed and keeps the form', async () => {

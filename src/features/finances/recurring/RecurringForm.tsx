@@ -3,8 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Account } from '../data/accounts-repo'
 import type { Category } from '../data/catalog-repo'
-import type { NewRecurringItem, RecurringItem } from '../data/recurring-repo'
-import type { TxKind } from '../data/transactions-repo'
+import type { NewRecurringItem, RecurringItem, RecurringKind } from '../data/recurring-repo'
 import type { LinkTarget } from '../transactions/TransactionForm'
 import type { Freq } from '../domain/recurrence'
 import { amountInput, parseAmount } from '../domain/money'
@@ -23,13 +22,20 @@ const units: { value: Freq; label: string }[] = [
 
 // link is '' (none), 'debt:<id>' or 'goal:<id>', as in TransactionForm.
 type Values = {
-  kind: TxKind; name: string; amount: string; account_id: string; category_id: string; link: string
+  kind: RecurringKind; name: string; amount: string; account_id: string; to_account_id: string; category_id: string; link: string
   every: string; freq: Freq; starts_on: string; ends_on: string
 }
 
+const kinds: { value: RecurringKind; label: string }[] = [
+  { value: 'expense', label: 'Expense' },
+  { value: 'income', label: 'Income' },
+  { value: 'transfer', label: 'Transfer' },
+]
+
 /**
  * Adds a recurring item, or edits `initial` in place (Save / Cancel). Its
- * currency is the account's; links are offered only in that currency.
+ * currency is the account's; links are offered only in that currency. A
+ * transfer goes to another account and has no category.
  */
 export function RecurringForm({ options, today, onSubmit, initial, onCancel }: {
   options: RecurringOptions
@@ -40,15 +46,16 @@ export function RecurringForm({ options, today, onSubmit, initial, onCancel }: {
 }) {
   const locale = navigator.language
   // An edit keeps what the item already points to, even if it was archived since.
-  const accounts = options.accounts.filter((a) => !a.archived_at || a.id === initial?.account_id)
+  const accounts = options.accounts.filter((a) => !a.archived_at || a.id === initial?.account_id || a.id === initial?.to_account_id)
   const fresh: Values = {
-    kind: 'expense', name: '', amount: '', account_id: accounts[0]?.id ?? '', category_id: '', link: '',
+    kind: 'expense', name: '', amount: '', account_id: accounts[0]?.id ?? '', to_account_id: '', category_id: '', link: '',
     every: '1', freq: 'months', starts_on: today, ends_on: '',
   }
   const defaults: Values = initial
     ? {
         kind: initial.kind, name: initial.name, amount: amountInput(initial.amount, locale), account_id: initial.account_id,
-        category_id: initial.category_id,
+        to_account_id: initial.to_account_id ?? '',
+        category_id: initial.category_id ?? '',
         link: initial.debt_id ? `debt:${initial.debt_id}` : initial.goal_id ? `goal:${initial.goal_id}` : '',
         every: String(initial.every), freq: initial.freq, starts_on: initial.starts_on, ends_on: initial.ends_on ?? '',
       }
@@ -68,7 +75,10 @@ export function RecurringForm({ options, today, onSubmit, initial, onCancel }: {
     const amount = parseAmount(values.amount, locale)
     if (!amount.ok) return form.setError('amount', { message: amountErrors[amount.error] })
     if (amount.value === '0.00') return form.setError('amount', { message: 'Enter an amount greater than 0.' })
-    if (!values.category_id) return form.setError('category_id', { message: 'Pick a category.' })
+    const transfer = values.kind === 'transfer'
+    if (transfer && !values.to_account_id) return form.setError('to_account_id', { message: 'Pick where the money goes.' })
+    if (transfer && values.to_account_id === values.account_id) return form.setError('to_account_id', { message: 'Pick two different accounts.' })
+    if (!transfer && !values.category_id) return form.setError('category_id', { message: 'Pick a category.' })
     const every = values.freq === 'semimonthly' ? 1 : Number(values.every)
     if (!Number.isInteger(every) || every < 1 || every > 366) return form.setError('every', { message: 'Repeat every 1 to 366.' })
     if (!values.starts_on) return form.setError('starts_on', { message: 'Pick the first date.' })
@@ -78,7 +88,7 @@ export function RecurringForm({ options, today, onSubmit, initial, onCancel }: {
     try {
       await onSubmit({
         name: values.name.trim(), kind: values.kind, amount: amount.value, currency: account.currency,
-        account_id: account.id, category_id: values.category_id,
+        account_id: account.id, to_account_id: transfer ? values.to_account_id : null, category_id: transfer ? null : values.category_id,
         debt_id: linkType === 'debt' ? linkId : null, goal_id: linkType === 'goal' ? linkId : null,
         freq: values.freq, every, starts_on: values.starts_on, ends_on: values.ends_on || null,
       })
@@ -92,19 +102,20 @@ export function RecurringForm({ options, today, onSubmit, initial, onCancel }: {
     <form aria-label={initial ? `Edit ${initial.name}` : 'New recurring item'} onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
       <fieldset className="flex gap-4 text-sm">
         <legend className="sr-only">Type</legend>
-        {(['expense', 'income'] as const).map((k) => (
-          <label key={k} className="flex items-center gap-1.5">
+        {kinds.map((k) => (
+          <label key={k.value} className="flex items-center gap-1.5">
             <input
               type="radio"
-              value={k}
+              value={k.value}
               {...form.register('kind', {
                 onChange: () => {
                   form.setValue('category_id', '')
+                  form.setValue('to_account_id', '')
                   form.setValue('link', '')
                 },
               })}
             />
-            {k === 'expense' ? 'Expense' : 'Income'}
+            {k.label}
           </label>
         ))}
       </fieldset>
@@ -117,10 +128,20 @@ export function RecurringForm({ options, today, onSubmit, initial, onCancel }: {
         <select aria-label="Account" className={selectClass} {...form.register('account_id', { onChange: () => form.setValue('link', '') })}>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-        <select aria-label="Category" className={selectClass} {...form.register('category_id')}>
-          <option value="">Choose…</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        {v.kind === 'transfer' ? (
+          <>
+            <span aria-hidden="true">→</span>
+            <select aria-label="To" className={selectClass} {...form.register('to_account_id')}>
+              <option value="">Choose…</option>
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </>
+        ) : (
+          <select aria-label="Category" className={selectClass} {...form.register('category_id')}>
+            <option value="">Choose…</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        )}
         {v.kind === 'expense' && (debts.length > 0 || goals.length > 0) && (
           <select aria-label="Link" className={selectClass} {...form.register('link')}>
             <option value="">Not linked</option>
