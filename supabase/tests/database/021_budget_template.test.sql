@@ -3,7 +3,7 @@
 -- base currency. Each expense category may keep a share of income (plan_pct),
 -- and a month's plan is filled as expected income x share, summed in SQL.
 begin;
-select plan(19);
+select plan(21);
 
 create function pg_temp.create_user(p_email text) returns uuid language plpgsql as $$
 declare uid uuid := gen_random_uuid();
@@ -121,6 +121,20 @@ select is((select planned_pct::text from public.budget_shares(:'book', '2026-12-
   '3.7', 'every bucket gets a row');
 select is((select count(*)::int from public.budget_shares(:'book', '2025-06-01') where planned_pct is null),
   2, 'with nothing expected the shares are null, not a division by zero');
+
+-- ---------------------------------------------------------------------------
+-- 5. Income still to come uses the closest rate: rates are added on the day,
+--    after dates earlier in the month
+-- ---------------------------------------------------------------------------
+insert into public.accounts (book_id, name, currency, kind) values (:'book', 'Pounds', 'GBP', 'savings') returning id as gbp \gset
+insert into public.recurring_items (book_id, name, kind, amount, currency, account_id, category_id, freq, starts_on)
+  values (:'book', 'Rent in', 'income', 100, 'GBP', :'gbp', :'salary', 'months', '2026-01-03'); -- Dec 3
+insert into public.fx_rates (book_id, currency, quote, valid_from) values (:'book', 'GBP', 0.9, '2027-02-01'), (:'book', 'GBP', 0.8, '2027-01-01');
+select is(pg_temp.expected(:'book'), '1069.23 + 425.00 = 1494.23 (1 unconverted)',
+  'with no rate on or before a date, the first rate after it converts it (100 GBP at 0.8)');
+insert into public.fx_rates (book_id, currency, quote, valid_from) values (:'book', 'GBP', 0.5, '2026-11-01');
+select is(pg_temp.expected(:'book'), '1069.23 + 500.00 = 1569.23 (1 unconverted)',
+  'a rate on or before the date still wins');
 
 select pg_temp.act_as(:'b', 'aal2');
 select throws_ok(format($$ select public.plan_from_template(%L, '2026-12-01') $$, :'book'),
