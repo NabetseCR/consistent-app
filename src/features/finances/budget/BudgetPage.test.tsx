@@ -27,6 +27,8 @@ function fakes(
 ) {
   const expected = opts.expected ?? { recorded: '0', upcoming: '0', expected: '0', unconverted: 0 }
   const filled: string[] = []
+  const template: Record<string, string | null> = { ...opts.template }
+  const shareUpdates: [string, string | null][] = []
   const budget: BudgetRepo = {
     loadMonth: async (month) => {
       const plan = plans[month]
@@ -69,11 +71,16 @@ function fakes(
         { id: 'old', bucket_id: 'wants', name: 'Old', kind: 'expense', archived_at: '2026-01-01', sort_order: 1 },
         { id: 'trip', bucket_id: 'savings', name: 'Trip', kind: 'expense', archived_at: null, sort_order: 0 },
         { id: 'salary', bucket_id: 'needs', name: 'Salary', kind: 'income', archived_at: null, sort_order: 9 },
-      ].map((c) => ({ ...c, kind: c.kind as 'income' | 'expense', plan_pct: opts.template?.[c.id] ?? null })),
+      ].map((c) => ({ ...c, kind: c.kind as 'income' | 'expense', plan_pct: template[c.id] ?? null })),
     }),
-    applyStarterPlan: unused, addCategory: unused, updateCategory: unused, updateBucket: unused,
+    applyStarterPlan: unused, addCategory: unused, updateBucket: unused,
+    updateCategory: async (id, patch) => {
+      if (patch.plan_pct === undefined) throw new Error('not used here')
+      shareUpdates.push([id, patch.plan_pct])
+      template[id] = patch.plan_pct
+    },
   }
-  return { plans, filled, repos: { repo: budget, catalog } }
+  return { plans, filled, shareUpdates, repos: { repo: budget, catalog } }
 }
 
 function renderPage(f = fakes()) {
@@ -215,6 +222,37 @@ describe('BudgetPage', () => {
     renderPage(fakes({ '2026-12': { food: '120.00', gas: '40.00', old: '300.50' } }, { '2026-12': { food: '300.00', gym: '45.00' } }))
     const list = await screen.findByRole('list', { name: 'Spending by category' })
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Old$300.50', 'Food$120.00', 'Gas$40.00'])
+  })
+
+  it('keeps a share of income per category and totals the template', async () => {
+    const { shareUpdates } = renderPage(fakes({}, {}, [], { template: { food: '10.00' } }))
+    const card = await screen.findByRole('region', { name: 'Template' })
+    expect(within(card).getByLabelText('Share for Food')).toHaveValue('10')
+    expect(within(card).queryByLabelText('Share for Old')).not.toBeInTheDocument()
+    expect(within(card).queryByLabelText('Share for Salary')).not.toBeInTheDocument()
+    await userEvent.type(within(card).getByLabelText('Share for Gas'), '25.5')
+    await userEvent.tab()
+    expect(await within(card).findByText('Template total 35.5% of income')).toBeInTheDocument()
+    await userEvent.clear(within(card).getByLabelText('Share for Food'))
+    await userEvent.tab()
+    expect(await within(card).findByText('Template total 25.5% of income')).toBeInTheDocument()
+    expect(shareUpdates).toEqual([['gas', '25.50'], ['food', null]])
+  })
+
+  it('rejects a share outside 0 to 100 without saving', async () => {
+    const { shareUpdates } = renderPage()
+    const card = await screen.findByRole('region', { name: 'Template' })
+    await userEvent.type(within(card).getByLabelText('Share for Gas'), '120')
+    await userEvent.tab()
+    expect(await within(card).findByRole('alert')).toHaveTextContent('Gas: Enter a share from 0 to 100, with at most 2 decimals.')
+    expect(shareUpdates).toEqual([])
+  })
+
+  it('warns when the template plans more than all of income', async () => {
+    renderPage(fakes({}, {}, [], { template: { food: '60.00', gym: '45.00' } }))
+    const card = await screen.findByRole('region', { name: 'Template' })
+    expect(await within(card).findByText('Template total 105% of income')).toBeInTheDocument()
+    expect(within(card).getByText('More than all of your income.')).toBeInTheDocument()
   })
 
   it('moves between months', async () => {
