@@ -11,9 +11,9 @@ const catalog = {
     bookId: 'book-1',
     buckets: [],
     categories: [
-      { id: 'c-food', bucket_id: 'b', name: 'Food', kind: 'expense', archived_at: null, sort_order: 0, plan_pct: null },
-      { id: 'c-fun', bucket_id: 'b', name: 'Fun', kind: 'expense', archived_at: null, sort_order: 1, plan_pct: null },
-      { id: 'c-gas', bucket_id: 'b', name: 'Gas', kind: 'expense', archived_at: null, sort_order: 2, plan_pct: null },
+      { id: 'c-food', bucket_id: 'b', name: 'Food', kind: 'expense', archived_at: null, sort_order: 0 },
+      { id: 'c-fun', bucket_id: 'b', name: 'Fun', kind: 'expense', archived_at: null, sort_order: 1 },
+      { id: 'c-gas', bucket_id: 'b', name: 'Gas', kind: 'expense', archived_at: null, sort_order: 2 },
     ],
   }),
 } as unknown as CatalogRepo

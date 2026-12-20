@@ -28,9 +28,9 @@ export function BudgetPage({ repo, catalog, today = new Date().toLocaleDateStrin
   if (budget.isError || cat.isError) return <>{heading}<p role="alert">Could not load your budget.</p></>
   if (!budget.data || !cat.data) return <>{heading}<p aria-busy="true">Loading budget…</p></>
 
-  const { bookId, budgetId, baseCurrency: base, rows, summary, shares, expected, previousHasPlan } = budget.data
+  const { bookId, budgetId, baseCurrency: base, rows, summary, shares, expected, template, previousHasPlan } = budget.data
   const locale = navigator.language
-  const hasTemplate = cat.data.categories.some((c) => c.kind === 'expense' && !c.archived_at && c.plan_pct !== null)
+  const hasTemplate = template.some((l) => l.way !== null)
   const run = async (write: () => Promise<void>) => {
     setBusy(true)
     try {
@@ -86,7 +86,7 @@ export function BudgetPage({ repo, catalog, today = new Date().toLocaleDateStrin
         <CardContent className="flex flex-col gap-3">
           {budgetId && confirmFill && (
             <div className="bg-muted/40 flex flex-col items-start gap-2 rounded-lg border p-3 text-sm">
-              <p>Categories in the template get expected income × their share. Others stay.</p>
+              <p>Template categories get their amount: fixed, a share of expected income, or their recurring expenses. Others stay.</p>
               <div className="flex gap-2">
                 <Button size="sm" disabled={busy} onClick={() => void fill()}>Confirm fill</Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmFill(false)}>Cancel</Button>
@@ -128,9 +128,11 @@ export function BudgetPage({ repo, catalog, today = new Date().toLocaleDateStrin
       <TemplateCard
         buckets={cat.data.buckets}
         categories={cat.data.categories}
-        onSave={async (categoryId, share) => {
-          await catalog.updateCategory(categoryId, { plan_pct: share })
-          await queryClient.invalidateQueries({ queryKey: financeKeys.catalog })
+        lines={template}
+        base={base}
+        onSave={async (categoryId, plan) => {
+          await repo.setTemplate(categoryId, plan)
+          await refresh()
         }}
       />
       <Card>
