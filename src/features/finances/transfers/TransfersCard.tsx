@@ -7,7 +7,7 @@ import type { Account } from '../data/accounts-repo'
 import type { FxRate } from '../data/rates-repo'
 import type { NewTransfer, Transfer } from '../data/transfers-repo'
 import { rateFor } from '../domain/ledger'
-import { formatMoney, parseAmount } from '../domain/money'
+import { amountInput, formatMoney, parseAmount } from '../domain/money'
 import { amountErrors } from '../amount-errors'
 
 const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
@@ -93,17 +93,28 @@ export function TransfersCard({ accounts, transfers, rates, base, today, onAdd, 
 
 type Values = { from: string; to: string; amount: string; arrived: string; occurred_on: string; note: string }
 
-function TransferForm({ accounts, rates, base, today, onSubmit, onCancel }: {
+/** What a recurring transfer prefills; what arrived is always typed. */
+export type TransferDraft = Pick<NewTransfer, 'amount' | 'account_id' | 'to_account_id' | 'occurred_on'>
+
+/**
+ * Moves money between two accounts. With `draft` it is prefilled from a
+ * recurring transfer and labelled `label`, with a Record button.
+ */
+export function TransferForm({ accounts, rates, base, today, onSubmit, onCancel, draft, label }: {
   accounts: Account[]
   rates: FxRate[]
   base: string
   today: string
   onSubmit: (t: NewTransfer) => Promise<void>
   onCancel: () => void
+  draft?: TransferDraft
+  label?: string
 }) {
   const locale = navigator.language
   const form = useForm<Values>({
-    defaultValues: { from: accounts[0]?.id ?? '', to: '', amount: '', arrived: '', occurred_on: today, note: '' },
+    defaultValues: draft
+      ? { from: draft.account_id, to: draft.to_account_id, amount: amountInput(draft.amount, locale), arrived: '', occurred_on: draft.occurred_on, note: '' }
+      : { from: accounts[0]?.id ?? '', to: '', amount: '', arrived: '', occurred_on: today, note: '' },
   })
   const v = useWatch({ control: form.control })
   const from = accounts.find((a) => a.id === v.from)
@@ -139,7 +150,7 @@ function TransferForm({ accounts, rates, base, today, onSubmit, onCancel }: {
   })
 
   return (
-    <form aria-label="New transfer" onSubmit={(e) => void submit(e)} className="bg-muted/40 flex flex-col gap-3 rounded-lg border p-3" noValidate>
+    <form aria-label={label ?? 'New transfer'} onSubmit={(e) => void submit(e)} className="bg-muted/40 flex flex-col gap-3 rounded-lg border p-3" noValidate>
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="From" className={selectClass} {...form.register('from')}>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -165,7 +176,7 @@ function TransferForm({ accounts, rates, base, today, onSubmit, onCancel }: {
         <Input aria-label="Note" placeholder="Note (optional)" maxLength={500} className="h-8 max-w-64" {...form.register('note')} />
       </div>
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={isSubmitting}>Save transfer</Button>
+        <Button type="submit" size="sm" disabled={isSubmitting}>{draft ? 'Record' : 'Save transfer'}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
         {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
       </div>

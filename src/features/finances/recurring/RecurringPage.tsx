@@ -139,7 +139,10 @@ function RecurringRow({ item: i, names, onEdit, onPause, onDelete }: {
   onDelete: () => Promise<void>
 }) {
   const [confirming, setConfirming] = useState(false)
-  const where = [names.get(i.account_id), names.get(i.category_id), names.get(i.debt_id ?? i.goal_id ?? '')].filter(Boolean)
+  const kind = i.kind === 'income' ? 'Income' : i.kind === 'transfer' ? 'Transfer' : 'Expense'
+  const where = i.kind === 'transfer'
+    ? [`${names.get(i.account_id) ?? 'Account'} → ${names.get(i.to_account_id ?? '') ?? 'Account'}`]
+    : [names.get(i.account_id), names.get(i.category_id ?? ''), names.get(i.debt_id ?? i.goal_id ?? '')].filter(Boolean)
   return (
     <li aria-label={i.name} className="flex flex-col gap-1 py-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -150,7 +153,7 @@ function RecurringRow({ item: i, names, onEdit, onPause, onDelete }: {
         {describeRule(i)}
         {i.paused && ' · Paused'}
       </p>
-      <p className="text-muted-foreground text-xs">{[i.kind === 'income' ? 'Income' : 'Expense', ...where].join(' · ')}</p>
+      <p className="text-muted-foreground text-xs">{[kind, ...where].join(' · ')}</p>
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground text-xs">Transactions already recorded stay.</span>

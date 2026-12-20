@@ -12,7 +12,7 @@ import { DueCard } from '../recurring/DueCard'
 import type { MonthSummary, Transaction, TransactionsRepo } from '../data/transactions-repo'
 import type { TripOptionsRepo } from '../data/trip-options'
 import type { TransfersRepo } from '../data/transfers-repo'
-import { TransfersCard } from '../transfers/TransfersCard'
+import { TransferForm, TransfersCard } from '../transfers/TransfersCard'
 import { formatMoney } from '../domain/money'
 import { MonthHeading } from '@/components/MonthHeading'
 import { monthLabel } from '@/lib/month'
@@ -109,9 +109,25 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
             await recurring.unskip(d.item.id, d.due_on)
             await refresh()
           }}
-          renderRecorder={(d, close) => (
+          renderRecorder={(d, close) => d.item.kind === 'transfer' ? (
+            <TransferForm
+              // A recurring transfer still records into accounts archived since.
+              accounts={acc.data.accounts.filter((a) => !a.archived_at || a.id === d.item.account_id || a.id === d.item.to_account_id)}
+              rates={fx.data.rates}
+              base={base}
+              today={today}
+              draft={{ amount: d.item.amount, account_id: d.item.account_id, to_account_id: d.item.to_account_id ?? '', occurred_on: d.due_on }}
+              label={`Record ${d.item.name}`}
+              onCancel={close}
+              onSubmit={async (t) => {
+                await recurring.confirm(bookId, d.item.id, d.due_on, { kind: 'transfer', ...t })
+                close()
+                await refresh()
+              }}
+            />
+          ) : (
             <TransactionForm
-              draft={{ ...d.item, occurred_on: d.due_on }}
+              draft={{ ...d.item, kind: d.item.kind, category_id: d.item.category_id ?? '', occurred_on: d.due_on }}
               label={`Record ${d.item.name}`}
               today={today}
               options={optionsFor(d.item)}

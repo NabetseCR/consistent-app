@@ -2,22 +2,27 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays } from '@/lib/month'
 import type { Freq } from '../domain/recurrence'
 import type { NewTransaction, TxKind } from './transactions-repo'
+import type { NewTransfer } from './transfers-repo'
 import { check, personalBook } from './db'
 
 /**
- * Something that repeats: salary, rent, a subscription, a loan payment. Like
- * transactions, a debt payment is an expense linked to the debt and saving is
- * an expense linked to the goal, so both count in the budget. The amount is
- * the expected one, in the account's currency; it can change when confirmed.
+ * Something that repeats: salary, rent, a subscription, a loan payment, money
+ * moved to savings. Like transactions, a debt payment is an expense linked to
+ * the debt and saving is an expense linked to the goal, so both count in the
+ * budget. The amount is the expected one, in the account's currency; it can
+ * change when confirmed. A transfer has no category and goes to
+ * `to_account_id`; what arrives is asked when it is recorded.
  */
+export type RecurringKind = TxKind | 'transfer'
 export type RecurringItem = {
   id: string
   name: string
-  kind: TxKind
+  kind: RecurringKind
   amount: string
   currency: string
   account_id: string
-  category_id: string
+  to_account_id: string | null
+  category_id: string | null
   debt_id: string | null
   goal_id: string | null
   freq: Freq
@@ -29,6 +34,8 @@ export type RecurringItem = {
 export type NewRecurringItem = Omit<RecurringItem, 'id' | 'paused'>
 /** One date of an item that is neither recorded nor skipped yet. */
 export type DueDate = { item: RecurringItem; due_on: string }
+/** What recording a date inserts: a transaction, or a transfer for a transfer item. */
+export type Recorded = NewTransaction | (NewTransfer & { kind: 'transfer' })
 
 /** How far back an unrecorded date still shows as overdue. */
 export const OVERDUE_DAYS = 365
@@ -45,19 +52,19 @@ export type RecurringRepo = {
   /** Dates up to today not yet recorded or skipped, oldest first. Paused items have none. */
   due(today: string): Promise<DueDate[]>
   /** Records the date as a transaction linked to the item; the database allows one per date. */
-  confirm(bookId: string, itemId: string, dueOn: string, tx: NewTransaction): Promise<void>
+  confirm(bookId: string, itemId: string, dueOn: string, tx: Recorded): Promise<void>
   skip(bookId: string, itemId: string, dueOn: string): Promise<void>
   unskip(itemId: string, dueOn: string): Promise<void>
 }
 
 const columns =
-  'id, name, kind, amount::text, currency, account_id, category_id, debt_id, goal_id, freq, every, starts_on, ends_on, paused'
+  'id, name, kind, amount::text, currency, account_id, to_account_id, category_id, debt_id, goal_id, freq, every, starts_on, ends_on, paused'
 
 export function createRecurringRepo(db: SupabaseClient): RecurringRepo {
   async function load() {
     const book = await personalBook(db)
     const items = check<RecurringItem[]>(
-      await db.from('recurring_items').select(columns).eq('book_id', book.id).in('kind', ['income', 'expense']).order('name'),
+      await db.from('recurring_items').select(columns).eq('book_id', book.id).in('kind', ['income', 'expense', 'transfer']).order('name'),
     )
     return { bookId: book.id, items }
   }
