@@ -10,6 +10,8 @@ export type Category = {
   kind: CategoryKind
   archived_at: string | null
   sort_order: number
+  /** Share of income in the budget template, like '10.00'; null when not in it. Expense categories only. */
+  plan_pct: string | null
 }
 export type Catalog = { bookId: string; buckets: Bucket[]; categories: Category[] }
 
@@ -30,7 +32,7 @@ export function createCatalogRepo(db: SupabaseClient): CatalogRepo {
         db.from('buckets').select('id, name, kind, target_pct, sort_order').eq('book_id', book.id).order('sort_order'),
         db
           .from('categories')
-          .select('id, bucket_id, name, kind, archived_at, sort_order')
+          .select('id, bucket_id, name, kind, archived_at, sort_order, plan_pct::text')
           .eq('book_id', book.id)
           .order('sort_order'),
       ])

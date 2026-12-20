@@ -5,8 +5,10 @@ import type { MonthSummary } from './transactions-repo'
 
 /** One category's month, from the budget_vs_actual view. Amounts are base-currency strings. */
 export type BudgetRow = { category_id: string; planned: string; spent: string; remaining: string }
-/** One bucket's month, from bucket_vs_target. Percentages of income; null when no income is logged. */
+/** One bucket's month, from budget_shares. Percentages of expected income; null when none is expected. */
 export type BucketShare = { bucket_id: string; target_pct: string; planned_pct: string | null; spent_pct: string | null }
+/** From expected_income: income recorded this month plus recurring income still to come, in base currency. */
+export type ExpectedIncome = { recorded: string; upcoming: string; expected: string; unconverted: number }
 export type BudgetMonth = {
   bookId: string
   baseCurrency: string
@@ -14,6 +16,7 @@ export type BudgetMonth = {
   rows: BudgetRow[]
   summary: MonthSummary | null
   shares: BucketShare[]
+  expected: ExpectedIncome
   previousHasPlan: boolean
 }
 
@@ -21,6 +24,8 @@ export type BudgetMonth = {
 export type BudgetRepo = {
   loadMonth(month: string): Promise<BudgetMonth>
   startPlan(bookId: string, month: string, copyPrevious: boolean): Promise<void>
+  /** Creates the plan if needed; template categories get expected income x their share. */
+  fillFromTemplate(bookId: string, month: string): Promise<void>
   setPlanned(bookId: string, budgetId: string, categoryId: string, planned: string): Promise<void>
 }
 
@@ -35,7 +40,8 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
   return {
     async loadMonth(month) {
       const book = await personalBook(db)
-      const [id, previousId, rows, summary, shares] = await Promise.all([
+      const args = { p_book: book.id, p_month: first(month) }
+      const [id, previousId, rows, summary, shares, expected] = await Promise.all([
         budgetId(book.id, month),
         budgetId(book.id, shiftMonth(month, -1)),
         db
@@ -49,11 +55,8 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
           .eq('book_id', book.id)
           .eq('month', first(month))
           .maybeSingle(),
-        db
-          .from('bucket_vs_target')
-          .select('bucket_id, target_pct::text, planned_pct::text, spent_pct::text')
-          .eq('book_id', book.id)
-          .eq('month', first(month)),
+        db.rpc('budget_shares', args).select('bucket_id, target_pct::text, planned_pct::text, spent_pct::text'),
+        db.rpc('expected_income', args).select('recorded::text, upcoming::text, expected::text, unconverted').single(),
       ])
       const previousLines = previousId
         ? (await db.from('budget_lines').select('id', { count: 'exact', head: true }).eq('budget_id', previousId)).count
@@ -64,7 +67,9 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
         budgetId: id,
         rows: check<BudgetRow[]>(rows),
         summary: check<MonthSummary | null>(summary),
-        shares: check<BucketShare[]>(shares),
+        // The untyped client reads a set-returning rpc as one row; it returns every bucket.
+        shares: check<BucketShare[]>({ data: shares.data as BucketShare[] | null, error: shares.error }),
+        expected: check<ExpectedIncome>(expected),
         previousHasPlan: (previousLines ?? 0) > 0,
       }
     },
@@ -81,6 +86,10 @@ export function createBudgetRepo(db: SupabaseClient): BudgetRepo {
       )
       if (lines.length === 0) return
       check(await db.from('budget_lines').insert(lines.map((l) => ({ ...l, book_id: bookId, budget_id: created.id }))))
+    },
+
+    async fillFromTemplate(bookId, month) {
+      check(await db.rpc('plan_from_template', { p_book: bookId, p_month: first(month) }))
     },
 
     async setPlanned(bookId, budget, categoryId, planned) {

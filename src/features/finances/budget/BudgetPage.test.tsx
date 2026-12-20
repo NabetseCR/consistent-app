@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { BucketShare, BudgetRepo, BudgetRow } from '../data/budget-repo'
+import type { BucketShare, BudgetRepo, BudgetRow, ExpectedIncome } from '../data/budget-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
+import type { MonthSummary } from '../data/transactions-repo'
 import { shiftMonth } from '@/lib/month'
 import { BudgetPage } from './BudgetPage'
 
@@ -21,7 +22,11 @@ function fakes(
   spent: Record<string, Record<string, string>> = {},
   plans: Record<string, Record<string, string>> = {},
   shares: BucketShare[] = [],
+  /** What expected_income returns, and what plan_from_template would write per category. */
+  opts: { expected?: ExpectedIncome; filled?: Record<string, string>; template?: Record<string, string>; summary?: MonthSummary } = {},
 ) {
+  const expected = opts.expected ?? { recorded: '0', upcoming: '0', expected: '0', unconverted: 0 }
+  const filled: string[] = []
   const budget: BudgetRepo = {
     loadMonth: async (month) => {
       const plan = plans[month]
@@ -33,12 +38,16 @@ function fakes(
       })
       const previous = plans[shiftMonth(month, -1)]
       return {
-        bookId: 'book-1', baseCurrency: 'USD', budgetId: plan ? `b-${month}` : null, rows, summary: null, shares,
+        bookId: 'book-1', baseCurrency: 'USD', budgetId: plan ? `b-${month}` : null, rows, summary: opts.summary ?? null, shares, expected,
         previousHasPlan: !!previous && Object.keys(previous).length > 0,
       }
     },
     startPlan: async (_book, month, copy) => {
       plans[month] = copy ? { ...plans[shiftMonth(month, -1)] } : {}
+    },
+    fillFromTemplate: async (_book, month) => {
+      filled.push(month)
+      plans[month] = { ...plans[month], ...opts.filled }
     },
     setPlanned: async (_book, budgetId, category, planned) => {
       const month = budgetId.slice(2)
@@ -60,11 +69,11 @@ function fakes(
         { id: 'old', bucket_id: 'wants', name: 'Old', kind: 'expense', archived_at: '2026-01-01', sort_order: 1 },
         { id: 'trip', bucket_id: 'savings', name: 'Trip', kind: 'expense', archived_at: null, sort_order: 0 },
         { id: 'salary', bucket_id: 'needs', name: 'Salary', kind: 'income', archived_at: null, sort_order: 9 },
-      ],
+      ].map((c) => ({ ...c, kind: c.kind as 'income' | 'expense', plan_pct: opts.template?.[c.id] ?? null })),
     }),
     applyStarterPlan: unused, addCategory: unused, updateCategory: unused, updateBucket: unused,
   }
-  return { plans, repos: { repo: budget, catalog } }
+  return { plans, filled, repos: { repo: budget, catalog } }
 }
 
 function renderPage(f = fakes()) {
@@ -93,6 +102,61 @@ describe('BudgetPage', () => {
     expect(within(screen.getByRole('group', { name: 'Wants' })).getAllByRole('textbox')).toHaveLength(1)
     expect(screen.queryByLabelText('Planned for Salary')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Planned for Old')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start from template' })).not.toBeInTheDocument()
+  })
+
+  it('shows the income expected this month: recorded so far and still to come', async () => {
+    renderPage(fakes({}, {}, [], { expected: { recorded: '1000.00', upcoming: '1300.00', expected: '2300.00', unconverted: 0 } }))
+    expect(await screen.findByText('Expected income $2,300.00 · $1,000.00 recorded, $1,300.00 still to come')).toBeInTheDocument()
+    expect(screen.queryByText(/no exchange rate/)).not.toBeInTheDocument()
+  })
+
+  it('measures the plan against expected income, not only what is recorded', async () => {
+    const expected = { recorded: '0', upcoming: '2300.00', expected: '2300.00', unconverted: 0 }
+    const summary = { income: '0', planned_total: '230.00', spent_total: '0', unallocated: '-230.00' }
+    renderPage(fakes({}, { '2026-12': { food: '230.00' } }, [], { expected, summary }))
+    expect(await screen.findByText('Planned $230.00 of $2,300.00 expected income · 10% assigned')).toBeInTheDocument()
+  })
+
+  it('says when the plan is more than expected income', async () => {
+    const expected = { recorded: '0', upcoming: '2300.00', expected: '2300.00', unconverted: 0 }
+    const summary = { income: '0', planned_total: '2500.00', spent_total: '0', unallocated: '-2500.00' }
+    renderPage(fakes({}, { '2026-12': { food: '2500.00' } }, [], { expected, summary }))
+    expect(await screen.findByText('Planned $2,500.00 of $2,300.00 expected income · more than expected')).toBeInTheDocument()
+  })
+
+  it('warns when recurring income has no exchange rate to count it', async () => {
+    renderPage(fakes({}, {}, [], { expected: { recorded: '0', upcoming: '300.00', expected: '300.00', unconverted: 2 } }))
+    expect(await screen.findByText('2 recurring income dates have no exchange rate yet, so they are not counted.')).toBeInTheDocument()
+  })
+
+  it('starts the month from the template', async () => {
+    const { plans, filled } = renderPage(fakes({}, {}, [], {
+      expected: { recorded: '0', upcoming: '2300.00', expected: '2300.00', unconverted: 0 },
+      template: { food: '10.00' },
+      filled: { food: '230.00' },
+    }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Start from template' }))
+    expect(await screen.findByLabelText('Planned for Food')).toHaveValue('230.00')
+    expect(filled).toEqual(['2026-12'])
+    expect(plans['2026-12']).toEqual({ food: '230.00' })
+  })
+
+  it('fills an existing plan from the template only after confirming', async () => {
+    const { filled } = renderPage(fakes({}, { '2026-12': { food: '100.00', gym: '45.00' } }, [], {
+      expected: { recorded: '0', upcoming: '2300.00', expected: '2300.00', unconverted: 0 },
+      template: { food: '10.00' },
+      filled: { food: '230.00' },
+    }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Fill from template' }))
+    expect(screen.getByText('Categories in the template get expected income × their share. Others stay.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(filled).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: 'Fill from template' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm fill' }))
+    expect(await screen.findByDisplayValue('230.00')).toBeInTheDocument()
+    expect(screen.getByLabelText('Planned for Gym')).toHaveValue('45.00')
+    expect(filled).toEqual(['2026-12'])
   })
 
   it('saves a planned amount and shows spending against it', async () => {
@@ -128,18 +192,18 @@ describe('BudgetPage', () => {
       { bucket_id: 'savings', target_pct: '20.00', planned_pct: '25.0', spent_pct: '0.0' },
     ]))
     const needs = await screen.findByRole('group', { name: 'Needs' })
-    expect(needs).toHaveTextContent('Planned 63% · spent 15% of income · target 50%')
+    expect(needs).toHaveTextContent('Planned 63% · spent 15% of expected income · target 50%')
     expect(within(needs).getByText('Above target')).toBeInTheDocument()
     const wants = screen.getByRole('group', { name: 'Wants' })
-    expect(wants).toHaveTextContent('Planned 0% · spent 0.5% of income · target 30%')
+    expect(wants).toHaveTextContent('Planned 0% · spent 0.5% of expected income · target 30%')
     expect(within(wants).queryByText('Above target')).not.toBeInTheDocument()
     // Saving more than the target is good news, not a warning.
     expect(within(screen.getByRole('group', { name: 'Savings' })).queryByText('Above target')).not.toBeInTheDocument()
   })
 
-  it('shows only the target until income is logged', async () => {
+  it('shows only the target until income is expected', async () => {
     renderPage(fakes({}, { '2026-12': {} }, [{ bucket_id: 'needs', target_pct: '50.00', planned_pct: null, spent_pct: null }]))
-    expect(await screen.findByRole('group', { name: 'Needs' })).toHaveTextContent('Target 50% · log income to see shares')
+    expect(await screen.findByRole('group', { name: 'Needs' })).toHaveTextContent('Target 50% · add recurring income or log income to see shares')
   })
 
   it('flags overspending with words, not only color', async () => {

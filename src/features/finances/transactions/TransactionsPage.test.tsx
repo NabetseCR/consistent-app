@@ -44,9 +44,9 @@ function fakes() {
       bookId: 'book-1',
       buckets: [],
       categories: [
-        { id: 'c-food', bucket_id: 'b', name: 'Food', kind: 'expense', archived_at: null, sort_order: 0 },
-        { id: 'c-old', bucket_id: 'b', name: 'Old', kind: 'expense', archived_at: '2026-01-01', sort_order: 1 },
-        { id: 'c-salary', bucket_id: 'i', name: 'Salary', kind: 'income', archived_at: null, sort_order: 0 },
+        { id: 'c-food', bucket_id: 'b', name: 'Food', kind: 'expense', archived_at: null, sort_order: 0, plan_pct: null },
+        { id: 'c-old', bucket_id: 'b', name: 'Old', kind: 'expense', archived_at: '2026-01-01', sort_order: 1, plan_pct: null },
+        { id: 'c-salary', bucket_id: 'i', name: 'Salary', kind: 'income', archived_at: null, sort_order: 0, plan_pct: null },
       ],
     }),
     applyStarterPlan: unused, addCategory: unused, updateCategory: unused, updateBucket: unused,
