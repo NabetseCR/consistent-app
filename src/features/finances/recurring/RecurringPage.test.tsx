@@ -16,7 +16,7 @@ const accounts: Account[] = [
   { id: 'acc-old', name: 'Old card', currency: 'CRC', kind: 'credit', archived_at: '2026-01-01T00:00:00Z' },
 ]
 const category = (id: string, name: string, kind: 'income' | 'expense'): Category =>
-  ({ id, bucket_id: 'b', name, kind, archived_at: null, sort_order: 0 })
+  ({ id, bucket_id: 'b', name, kind, archived_at: null, sort_order: 0, plan_pct: null })
 const categories = [category('cat-rent', 'Rent', 'expense'), category('cat-car', 'Car', 'expense'), category('cat-salary', 'Salary', 'income')]
 const debts = [{ debt_id: 'debt-car', name: 'Car loan', currency: 'CRC', archived_at: null }] as Debt[]
 const goals = [{ goal_id: 'goal-trip', name: 'Trip', currency: 'USD', archived_at: null }] as Goal[]

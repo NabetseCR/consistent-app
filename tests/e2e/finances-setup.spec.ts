@@ -74,8 +74,8 @@ test('owner sets up the catalog, then logs, budgets, pays a debt and funds a goa
   await page.reload()
   await expect(page.getByLabel('Planned for Food')).toHaveValue('100.00')
   await expect(page.getByRole('list', { name: 'Spending by category' }).getByText('$48.08')).toBeVisible()
-  // bucket_vs_target: 100 planned and 48.08 spent of 1,000 income.
-  await expect(page.getByRole('group', { name: 'Needs' })).toContainText('Planned 10% · spent 4.8% of income · target 50%')
+  // budget_shares: 100 planned and 48.08 spent of 1,000 expected income (all of it recorded).
+  await expect(page.getByRole('group', { name: 'Needs' })).toContainText('Planned 10% · spent 4.8% of expected income · target 50%')
 
   // Debts and goals: one expense both counts in the budget and moves the debt or goal (SQL views).
   const finances = page.getByRole('navigation', { name: 'Finances' })

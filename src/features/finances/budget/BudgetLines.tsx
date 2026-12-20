@@ -110,17 +110,17 @@ export function BudgetLines({ buckets, categories, rows, shares, base, onSave }:
   )
 }
 
-/** "Planned 63% · spent 15% of income · target 50%": the 50/30/20 check, from bucket_vs_target. */
+/** "Planned 63% · spent 15% of expected income · target 50%": the 50/30/20 check, from budget_shares. */
 function BucketTarget({ share, warnAbove, percent }: { share: BucketShare | undefined; warnAbove: boolean; percent: (v: string) => string }) {
   if (!share) return null
   if (share.planned_pct === null || share.spent_pct === null) {
-    return <span className="text-muted-foreground"> · Target {percent(share.target_pct)} · log income to see shares</span>
+    return <span className="text-muted-foreground"> · Target {percent(share.target_pct)} · add recurring income or log income to see shares</span>
   }
   // Percentages, not money: comparing them as numbers is fine.
   const above = warnAbove && Number(share.planned_pct) > Number(share.target_pct)
   return (
     <span className="text-muted-foreground">
-      {' · '}Planned {percent(share.planned_pct)} · spent {percent(share.spent_pct)} of income · target {percent(share.target_pct)}
+      {' · '}Planned {percent(share.planned_pct)} · spent {percent(share.spent_pct)} of expected income · target {percent(share.target_pct)}
       {above && (
         <span className="text-destructive font-medium">
           {' '}<span aria-hidden="true">⚠ </span><span>Above target</span>
