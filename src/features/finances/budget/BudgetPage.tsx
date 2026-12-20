@@ -10,6 +10,7 @@ import { MonthHeading } from '@/components/MonthHeading'
 import { monthLabel, shiftMonth } from '@/lib/month'
 import { BudgetLines } from './BudgetLines'
 import { SpendingBars } from './SpendingBars'
+import { TemplateCard } from './TemplateCard'
 
 type Props = { repo: BudgetRepo; catalog: CatalogRepo; today?: string }
 
@@ -124,6 +125,14 @@ export function BudgetPage({ repo, catalog, today = new Date().toLocaleDateStrin
           )}
         </CardContent>
       </Card>
+      <TemplateCard
+        buckets={cat.data.buckets}
+        categories={cat.data.categories}
+        onSave={async (categoryId, share) => {
+          await catalog.updateCategory(categoryId, { plan_pct: share })
+          await queryClient.invalidateQueries({ queryKey: financeKeys.catalog })
+        }}
+      />
       <Card>
         <CardHeader><CardTitle>Where it went</CardTitle></CardHeader>
         <CardContent>

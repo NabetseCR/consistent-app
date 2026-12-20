@@ -75,7 +75,7 @@ test('owner sets up the catalog, then logs, budgets, pays a debt and funds a goa
   await expect(page.getByLabel('Planned for Food')).toHaveValue('100.00')
   await expect(page.getByRole('list', { name: 'Spending by category' }).getByText('$48.08')).toBeVisible()
   // budget_shares: 100 planned and 48.08 spent of 1,000 expected income (all of it recorded).
-  await expect(page.getByRole('group', { name: 'Needs' })).toContainText('Planned 10% · spent 4.8% of expected income · target 50%')
+  await expect(page.getByRole('group', { name: 'Needs', exact: true })).toContainText('Planned 10% · spent 4.8% of expected income · target 50%')
 
   // Debts and goals: one expense both counts in the budget and moves the debt or goal (SQL views).
   const finances = page.getByRole('navigation', { name: 'Finances' })
@@ -115,5 +115,5 @@ test('owner sets up the catalog, then logs, budgets, pays a debt and funds a goa
   await finances.getByRole('link', { name: 'Goals' }).click()
   await expect(page.getByRole('listitem', { name: 'Trip' })).toContainText('$250.00 of $1,000.00')
   await finances.getByRole('link', { name: 'Budget' }).click()
-  await expect(page.getByRole('group', { name: 'Savings' })).toContainText('spent 25%')
+  await expect(page.getByRole('group', { name: 'Savings', exact: true })).toContainText('spent 25%')
 })

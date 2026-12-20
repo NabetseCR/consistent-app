@@ -20,7 +20,7 @@ export type CatalogRepo = {
   load(): Promise<Catalog>
   applyStarterPlan(bookId: string, plan: StarterPlan): Promise<void>
   addCategory(bookId: string, input: { bucketId: string; name: string; kind: CategoryKind }): Promise<void>
-  updateCategory(id: string, patch: { name?: string; archived_at?: string | null }): Promise<void>
+  updateCategory(id: string, patch: { name?: string; archived_at?: string | null; plan_pct?: string | null }): Promise<void>
   updateBucket(id: string, patch: { name?: string; target_pct?: number }): Promise<void>
 }
 
