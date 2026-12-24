@@ -107,7 +107,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                 habits={createHabitsRepo(supabase, deviceTimezone())}
               />
               <RecurringCard recurring={createRecurringRepo(supabase)} />
-              <MoneyCard budget={createBudgetRepo(supabase)} catalog={createCatalogRepo(supabase)} />
+              <MoneyCard budget={createBudgetRepo(supabase)} catalog={createCatalogRepo(supabase)} accounts={createAccountsRepo(supabase)} />
               <GospelCard study={createStudyRepo(supabase)} plans={createPlansRepo(supabase)} />
               <TripCard trips={tripsRepo()} />
               <RemindersCard

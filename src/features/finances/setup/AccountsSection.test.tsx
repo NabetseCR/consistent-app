@@ -12,6 +12,9 @@ function fakeRepo(accounts: Account[] = [], balances: AccountBalance[] = []) {
   const opened: [string, { opening_balance: string; opening_on: string }][] = []
   const repo: AccountsRepo = {
     load: async () => ({ bookId: 'book-1', accounts: structuredClone(accounts) }),
+    inBase: async () => {
+      throw new Error('not used here')
+    },
     add: async (_book, input) => {
       const id = `a-${++seq}`
       accounts.push({ id, archived_at: null, ...input })
