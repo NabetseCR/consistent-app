@@ -49,12 +49,24 @@ export type TopCategory = {
   rank: number
 }
 
+/** One month of balance_projection: recurring items still to come, and the balance at the month's end. */
+export type ProjectionMonth = {
+  month: string
+  income: string
+  outflow: string
+  net: string
+  balance: string
+  start_balance: string
+  unconverted: number
+}
+
 export type Distribution = { baseCurrency: string; buckets: BucketShare[]; top: TopCategory[] }
 
 /** Port for the Insights screen. */
 export type InsightsRepo = {
   health(): Promise<FinanceHealth>
   distribution(): Promise<Distribution>
+  projection(): Promise<{ baseCurrency: string; months: ProjectionMonth[] }>
 }
 
 const columns = [
@@ -85,6 +97,14 @@ export function createInsightsRepo(db: SupabaseClient): InsightsRepo {
         buckets: check<BucketShare[]>({ data: buckets.data as BucketShare[] | null, error: buckets.error }),
         top: check<TopCategory[]>({ data: top.data as TopCategory[] | null, error: top.error }),
       }
+    },
+    async projection() {
+      const book = await personalBook(db)
+      const rows = await db
+        .rpc('balance_projection', { p_book: book.id, p_months: 6 })
+        .select('month, income::text, outflow::text, net::text, balance::text, start_balance::text, unconverted')
+      // The untyped client reads a set-returning rpc as one row; it returns every month.
+      return { baseCurrency: book.base_currency, months: check<ProjectionMonth[]>({ data: rows.data as ProjectionMonth[] | null, error: rows.error }) }
     },
   }
 }
