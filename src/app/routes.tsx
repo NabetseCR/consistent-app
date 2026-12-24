@@ -9,6 +9,8 @@ import { createCatalogRepo } from '@/features/finances/data/catalog-repo'
 import { createRatesRepo } from '@/features/finances/data/rates-repo'
 import { createTransactionsRepo } from '@/features/finances/data/transactions-repo'
 import { DebtsPage } from '@/features/finances/debts/DebtsPage'
+import { createInsightsRepo } from '@/features/finances/data/insights-repo'
+import { InsightsPage } from '@/features/finances/insights/InsightsPage'
 import { createRecurringRepo } from '@/features/finances/data/recurring-repo'
 import { createTransfersRepo } from '@/features/finances/data/transfers-repo'
 import { RecurringPage } from '@/features/finances/recurring/RecurringPage'
@@ -60,6 +62,7 @@ export const financeScreens = [
   { path: 'budget', label: 'Budget' },
   { path: 'goals', label: 'Goals' },
   { path: 'debts', label: 'Debts' },
+  { path: 'insights', label: 'Insights' },
 ] as const
 
 /** Gospel screens, in nav order. */
@@ -166,6 +169,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             },
             { path: 'goals', element: <GoalsPage repo={createGoalsRepo(supabase)} /> },
             { path: 'debts', element: <DebtsPage repo={createDebtsRepo(supabase)} /> },
+            { path: 'insights', element: <InsightsPage repo={createInsightsRepo(supabase)} /> },
           ],
         },
         {
