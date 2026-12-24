@@ -27,9 +27,34 @@ export type FinanceHealth = {
   emergency_months: string | null
 }
 
+/** One bucket over the six complete months: spending as a share of income (null with no income). */
+export type BucketShare = {
+  bucket_id: string
+  name: string
+  kind: string
+  target_pct: string
+  spent: string
+  spent_pct: string | null
+  income: string
+}
+
+/** A category among the top spenders over the six complete months, as a share of all spending. */
+export type TopCategory = {
+  category_id: string
+  name: string
+  bucket: string
+  spent: string
+  share_pct: string
+  total_spent: string
+  rank: number
+}
+
+export type Distribution = { baseCurrency: string; buckets: BucketShare[]; top: TopCategory[] }
+
 /** Port for the Insights screen. */
 export type InsightsRepo = {
   health(): Promise<FinanceHealth>
+  distribution(): Promise<Distribution>
 }
 
 const columns = [
@@ -45,6 +70,21 @@ export function createInsightsRepo(db: SupabaseClient): InsightsRepo {
       const book = await personalBook(db)
       const rows = await db.rpc('finance_health', { p_book: book.id }).select(columns).single()
       return check<FinanceHealth>({ data: rows.data as FinanceHealth | null, error: rows.error })
+    },
+    async distribution() {
+      const book = await personalBook(db)
+      const [buckets, top] = await Promise.all([
+        db.rpc('bucket_distribution', { p_book: book.id })
+          .select('bucket_id, name, kind, target_pct::text, spent::text, spent_pct::text, income::text'),
+        db.rpc('top_categories', { p_book: book.id, p_limit: 5 })
+          .select('category_id, name, bucket, spent::text, share_pct::text, total_spent::text, rank'),
+      ])
+      // The untyped client reads a set-returning rpc as one row; each returns every row.
+      return {
+        baseCurrency: book.base_currency,
+        buckets: check<BucketShare[]>({ data: buckets.data as BucketShare[] | null, error: buckets.error }),
+        top: check<TopCategory[]>({ data: top.data as TopCategory[] | null, error: top.error }),
+      }
     },
   }
 }

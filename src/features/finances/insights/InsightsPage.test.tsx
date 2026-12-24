@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import type { FinanceHealth, InsightsRepo } from '../data/insights-repo'
+import type { BucketShare, Distribution, FinanceHealth, InsightsRepo, TopCategory } from '../data/insights-repo'
 import { InsightsPage } from './InsightsPage'
 
 const health = (over: Partial<FinanceHealth> = {}): FinanceHealth => ({
@@ -27,6 +27,30 @@ const health = (over: Partial<FinanceHealth> = {}): FinanceHealth => ({
   ...over,
 })
 
+const bucket = (over: Partial<BucketShare>): BucketShare => ({
+  bucket_id: 'b-needs', name: 'Needs', kind: 'needs', target_pct: '50.00', spent: '3300.00', spent_pct: '55.0', income: '6000.00', ...over,
+})
+const category = (over: Partial<TopCategory>): TopCategory => ({
+  category_id: 'c-rent', name: 'Rent', bucket: 'Needs', spent: '2400.00', share_pct: '66.7', total_spent: '3600.00', rank: 1, ...over,
+})
+const distribution = (over: Partial<Distribution> = {}): Distribution => ({
+  baseCurrency: 'USD',
+  buckets: [
+    bucket({}),
+    bucket({ bucket_id: 'b-wants', name: 'Wants', kind: 'wants', target_pct: '30.00', spent: '300.00', spent_pct: '5.0' }),
+    bucket({ bucket_id: 'b-savings', name: 'Savings', kind: 'savings', target_pct: '20.00', spent: '600.00', spent_pct: '10.0' }),
+    bucket({ bucket_id: 'b-income', name: 'Income', kind: 'other', target_pct: '0.00', spent: '0.00', spent_pct: '0.0' }),
+  ],
+  top: [category({}), category({ category_id: 'c-food', name: 'Food', spent: '900.00', share_pct: '25.0', rank: 2 })],
+  ...over,
+})
+
+const repoWith = (over: Partial<InsightsRepo> = {}): InsightsRepo => ({
+  health: async () => health(),
+  distribution: async () => distribution(),
+  ...over,
+})
+
 function renderPage(repo: InsightsRepo) {
   render(
     <MemoryRouter>
@@ -39,7 +63,7 @@ function renderPage(repo: InsightsRepo) {
 
 describe('InsightsPage', () => {
   it('shows net worth, savings rate, emergency fund and debt load in words', async () => {
-    renderPage({ health: async () => health() })
+    renderPage(repoWith())
 
     const net = await screen.findByRole('region', { name: 'Net worth' })
     expect(net).toHaveTextContent('-$1,100.00')
@@ -61,7 +85,7 @@ describe('InsightsPage', () => {
   })
 
   it('says why a number is missing instead of showing a rate of nothing', async () => {
-    renderPage({
+    renderPage(repoWith({
       health: async () =>
         health({
           unconverted: 1,
@@ -69,7 +93,7 @@ describe('InsightsPage', () => {
           income_6m: '0.00', kept_6m: '0.00', savings_rate_6m: null, debt_paid_6m: '0.00', debt_pct_6m: null,
           monthly_spending: '0.00', emergency_months: null,
         }),
-    })
+    }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       '1 account or debt has no exchange rate yet, so it is not in net worth.',
@@ -83,8 +107,34 @@ describe('InsightsPage', () => {
   })
 
   it('keeps the heading and says so when loading fails', async () => {
-    renderPage({ health: async () => { throw new Error('boom') } })
+    renderPage(repoWith({ health: async () => { throw new Error('boom') } }))
     expect(screen.getByRole('heading', { level: 2, name: 'Insights' })).toBeInTheDocument()
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your insights.')
+  })
+
+  it('compares each bucket with its target over six months and ranks the top categories', async () => {
+    renderPage(repoWith())
+
+    const buckets = await screen.findByRole('list', { name: 'Spending by bucket' })
+    expect(within(buckets).getByRole('listitem', { name: 'Needs' })).toHaveTextContent('Needs$3,300.0055% of income · target 50% · over target')
+    expect(within(buckets).getByRole('listitem', { name: 'Wants' })).toHaveTextContent('Wants$300.005% of income · target 30% · within target')
+    expect(within(buckets).getByRole('listitem', { name: 'Savings' })).toHaveTextContent('10% of income · target 20% · below target')
+    expect(within(buckets).queryByRole('listitem', { name: 'Income' })).not.toBeInTheDocument()
+
+    const top = screen.getByRole('list', { name: 'Top categories' })
+    expect(within(top).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Rent · Needs$2,400.00 · 66.7% of spending',
+      'Food · Needs$900.00 · 25% of spending',
+    ])
+    expect(screen.getByRole('region', { name: 'Where it went' })).toHaveTextContent('Last 6 complete months · $3,600.00 spent of $6,000.00 income')
+  })
+
+  it('says when there is no spending to show yet', async () => {
+    renderPage(repoWith({
+      distribution: async () =>
+        distribution({ buckets: [bucket({ spent: '0.00', spent_pct: null, income: '0.00' })], top: [] }),
+    }))
+    const where = await screen.findByRole('region', { name: 'Where it went' })
+    expect(where).toHaveTextContent('No spending in the last 6 complete months yet.')
   })
 })
