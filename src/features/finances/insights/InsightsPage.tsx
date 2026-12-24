@@ -5,12 +5,14 @@ import { Card, CardContent } from '@/components/ui/card'
 import type { FinanceHealth, InsightsRepo } from '../data/insights-repo'
 import { financeKeys } from '../data/query-keys'
 import { formatMoney } from '../domain/money'
+import { DistributionCard } from './DistributionCard'
 
 type Props = { repo: InsightsRepo }
 
 /** Container: loads the health numbers. Every figure is computed in SQL; this only words them. */
 export function InsightsPage({ repo }: Props) {
   const health = useQuery({ queryKey: financeKeys.health, queryFn: () => repo.health() })
+  const distribution = useQuery({ queryKey: financeKeys.distribution, queryFn: () => repo.distribution() })
   const heading = <h2 className="text-xl font-semibold">Insights</h2>
 
   if (health.isError) return <>{heading}<p role="alert">Could not load your insights.</p></>
@@ -20,6 +22,8 @@ export function InsightsPage({ repo }: Props) {
     <div className="flex flex-col gap-4">
       {heading}
       <HealthCards health={health.data} />
+      {distribution.isError && <p role="alert">Could not load where your money went.</p>}
+      {distribution.data && <DistributionCard data={distribution.data} />}
     </div>
   )
 }
@@ -58,7 +62,7 @@ function HealthCards({ health: h }: { health: FinanceHealth }) {
 
       <Stat
         title="Emergency fund"
-        value={h.emergency_months === null ? undefined : `${h.emergency_months} months of spending`}
+        value={h.emergency_months === null ? undefined : `${Number(h.emergency_months).toLocaleString(locale, { maximumFractionDigits: 1 })} months of spending`}
       >
         {h.emergency_months === null ? (
           <p>Not enough spending in the last 6 months to tell.</p>

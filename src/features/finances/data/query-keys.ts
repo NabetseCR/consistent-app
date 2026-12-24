@@ -10,6 +10,7 @@ export const financeKeys = {
   goals: ['finances', 'goals'],
   debts: ['finances', 'debts'],
   health: ['finances', 'insights', 'health'],
+  distribution: ['finances', 'insights', 'distribution'],
   recurring: ['finances', 'recurring'],
   /** Under 'recurring', so editing an item refreshes what is due. */
   due: (today: string) => ['finances', 'recurring', 'due', today],
