@@ -4,6 +4,8 @@ export const financeKeys = {
   accounts: ['finances', 'accounts'],
   /** Under 'accounts'; also refreshed whenever a transaction changes. */
   balances: ['finances', 'accounts', 'balances'],
+  /** Under 'balances': the same refreshes reach the dashboard's totals. */
+  balancesInBase: ['finances', 'accounts', 'balances', 'base'],
   rates: ['finances', 'rates'],
   goals: ['finances', 'goals'],
   debts: ['finances', 'debts'],

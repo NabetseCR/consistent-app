@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import type { AccountsRepo, BaseBalance } from '@/features/finances/data/accounts-repo'
 import type { BudgetMonth, BudgetRepo, BudgetRow } from '@/features/finances/data/budget-repo'
 import type { CatalogRepo } from '@/features/finances/data/catalog-repo'
 import { MoneyCard } from './MoneyCard'
@@ -33,11 +34,21 @@ function repo(month: Partial<BudgetMonth>, asked: string[] = []): BudgetRepo {
 
 const row = (category_id: string, planned: string, spent: string, remaining: string): BudgetRow => ({ category_id, planned, spent, remaining })
 
-async function renderCard(budget: BudgetRepo) {
+/** Mirrors balances_in_base: total and unconverted repeat on every row. */
+function accounts(balances: Omit<BaseBalance, 'total' | 'unconverted'>[] = [], total = '0.00'): AccountsRepo {
+  const unconverted = balances.filter((b) => b.balance_base === null).length
+  return {
+    inBase: async () => ({ baseCurrency: 'USD', balances: balances.map((b) => ({ ...b, total, unconverted })) }),
+  } as unknown as AccountsRepo
+}
+const balance = (account_id: string, name: string, currency: string, kind: BaseBalance['kind'], amount: string, base: string | null) =>
+  ({ account_id, name, currency, kind, balance: amount, balance_base: base })
+
+async function renderCard(budget: BudgetRepo, accountsRepo: AccountsRepo = accounts()) {
   render(
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient()}>
-        <MoneyCard budget={budget} catalog={catalog} today="2026-12-15" />
+        <MoneyCard budget={budget} catalog={catalog} accounts={accountsRepo} today="2026-12-15" />
       </QueryClientProvider>
     </MemoryRouter>,
   )
@@ -78,6 +89,35 @@ describe('MoneyCard', () => {
     expect(within(region).getByRole('listitem', { name: 'Fun' })).toHaveTextContent('Over by $22.50')
     expect(within(region).getByRole('listitem', { name: 'Gas' })).toHaveTextContent('Not planned')
     expect(region).toHaveTextContent('2 categories over budget')
+  })
+
+  it('shows the total balance in base currency and each account in its own', async () => {
+    const region = await renderCard(repo({}), accounts([
+      balance('a-usd', 'Dollars', 'USD', 'checking', '100.00', '100.00'),
+      balance('a-crc', 'BAC Colones', 'CRC', 'savings', '52000.00', '100.00'),
+      balance('a-card', 'Card', 'USD', 'credit', '-30.00', '-30.00'),
+    ], '170.00'))
+    const balances = await within(region).findByRole('list', { name: 'Accounts' })
+    expect(region).toHaveTextContent('Total balance $170.00')
+    expect(within(balances).getByRole('listitem', { name: 'Dollars' })).toHaveTextContent('$100.00')
+    expect(within(balances).getByRole('listitem', { name: 'BAC Colones' })).toHaveTextContent('CRC 52,000.00 ≈ $100.00')
+    expect(within(balances).getByRole('listitem', { name: 'Card' })).toHaveTextContent('-$30.00')
+    expect(region).not.toHaveTextContent('no exchange rate')
+  })
+
+  it('says which accounts are left out of the total for lack of a rate', async () => {
+    const region = await renderCard(repo({}), accounts([
+      balance('a-usd', 'Dollars', 'USD', 'checking', '100.00', '100.00'),
+      balance('a-eur', 'Euros', 'EUR', 'savings', '10.00', null),
+    ], '100.00'))
+    expect(await within(region).findByRole('listitem', { name: 'Euros' })).toHaveTextContent('€10.00 · no rate')
+    expect(within(region).getByRole('status')).toHaveTextContent('1 account has no exchange rate yet, so it is not in the total.')
+  })
+
+  it('invites adding an account when there is none', async () => {
+    const region = await renderCard(repo({}))
+    expect(await within(region).findByRole('link', { name: 'Add an account' })).toHaveAttribute('href', '/finances/setup')
+    expect(region).not.toHaveTextContent('Total balance')
   })
 
   it('invites a plan when the month has none', async () => {

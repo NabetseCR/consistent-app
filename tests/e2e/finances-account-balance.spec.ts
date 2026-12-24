@@ -5,7 +5,7 @@ test.setTimeout(120_000)
 
 // The balance comes from the account_balances view: the one entered on a date,
 // plus every movement since. Logging an expense on the account must lower it.
-test('sets an account balance and sees an expense lower it', async ({ page }) => {
+test('sets an account balance, sees an expense lower it, and sees it on Home', async ({ page }) => {
   await signInAsOwner(page)
   const finances = page.getByRole('navigation', { name: 'Finances' })
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Finances' }).click()
@@ -40,4 +40,10 @@ test('sets an account balance and sees an expense lower it', async ({ page }) =>
 
   await finances.getByRole('link', { name: 'Setup' }).click()
   await expect(page.getByRole('region', { name: 'Accounts' }).getByRole('listitem', { name: 'BAC Colones' })).toContainText('Balance CRC 80,000.00')
+
+  // Home shows the same balance every day, converted by balances_in_base.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click()
+  const money = page.getByRole('region', { name: 'Money' })
+  await expect(money).toContainText('Total balance $160.00')
+  await expect(money.getByRole('list', { name: 'Accounts' }).getByRole('listitem', { name: 'BAC Colones' })).toContainText('CRC 80,000.00 ≈ $160.00')
 })
