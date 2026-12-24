@@ -3,6 +3,10 @@
 --
 --   net worth      = active account balances - remaining active debts
 --   savings rate   = (income - expenses - debt payments) / income
+--
+-- A debt payment is a debt_payment row or an expense linked to a debt (how
+-- Transactions logs one). An expense linked to a goal is money put aside, so
+-- it is kept, not spent.
 --   debt load      = debt payments / income
 --   emergency fund = liquid balances (checking, savings, cash) / average
 --                    monthly spending (expenses + debt payments)
@@ -66,19 +70,28 @@ language sql stable security invoker set search_path = '' as $$
     join public.books bk on bk.id = d.book_id
     where d.book_id = p_book and d.archived_at is null and d.remaining > 0
   ),
-  flows as (
-    select
-      coalesce(sum(t.amount_base) filter (where t.kind = 'income' and t.occurred_on >= x.m0), 0) as income_month,
-      coalesce(sum(t.amount_base) filter (where t.kind = 'expense' and t.occurred_on >= x.m0), 0) as spent_month,
-      coalesce(sum(t.amount_base) filter (where t.kind = 'debt_payment' and t.occurred_on >= x.m0), 0) as debt_month,
-      coalesce(sum(t.amount_base) filter (where t.kind = 'income' and t.occurred_on < x.m0), 0) as income_6m,
-      coalesce(sum(t.amount_base) filter (where t.kind = 'expense' and t.occurred_on < x.m0), 0) as spent_6m,
-      coalesce(sum(t.amount_base) filter (where t.kind = 'debt_payment' and t.occurred_on < x.m0), 0) as debt_6m
+  tx as (
+    select t.occurred_on >= x.m0 as this_month, t.amount_base,
+           case when t.kind = 'income' then 'income'
+                when t.kind = 'debt_payment' or t.debt_id is not null then 'debt'
+                when t.goal_id is not null then 'kept'
+                else 'spent'
+           end as flow
     from bounds x
-    left join public.transactions t
+    join public.transactions t
       on t.book_id = p_book and t.occurred_on >= x.m6
      and t.occurred_on < (x.m0 + interval '1 month')::date
      and t.kind in ('income', 'expense', 'debt_payment')
+  ),
+  flows as (
+    select
+      coalesce(sum(amount_base) filter (where flow = 'income' and this_month), 0) as income_month,
+      coalesce(sum(amount_base) filter (where flow = 'spent' and this_month), 0) as spent_month,
+      coalesce(sum(amount_base) filter (where flow = 'debt' and this_month), 0) as debt_month,
+      coalesce(sum(amount_base) filter (where flow = 'income' and not this_month), 0) as income_6m,
+      coalesce(sum(amount_base) filter (where flow = 'spent' and not this_month), 0) as spent_6m,
+      coalesce(sum(amount_base) filter (where flow = 'debt' and not this_month), 0) as debt_6m
+    from tx
   ),
   totals as (
     select
