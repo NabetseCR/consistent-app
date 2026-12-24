@@ -6,6 +6,7 @@ import type { FinanceHealth, InsightsRepo } from '../data/insights-repo'
 import { financeKeys } from '../data/query-keys'
 import { formatMoney } from '../domain/money'
 import { DistributionCard } from './DistributionCard'
+import { ProjectionCard } from './ProjectionCard'
 
 type Props = { repo: InsightsRepo }
 
@@ -13,6 +14,7 @@ type Props = { repo: InsightsRepo }
 export function InsightsPage({ repo }: Props) {
   const health = useQuery({ queryKey: financeKeys.health, queryFn: () => repo.health() })
   const distribution = useQuery({ queryKey: financeKeys.distribution, queryFn: () => repo.distribution() })
+  const projection = useQuery({ queryKey: financeKeys.projection, queryFn: () => repo.projection() })
   const heading = <h2 className="text-xl font-semibold">Insights</h2>
 
   if (health.isError) return <>{heading}<p role="alert">Could not load your insights.</p></>
@@ -24,6 +26,8 @@ export function InsightsPage({ repo }: Props) {
       <HealthCards health={health.data} />
       {distribution.isError && <p role="alert">Could not load where your money went.</p>}
       {distribution.data && <DistributionCard data={distribution.data} />}
+      {projection.isError && <p role="alert">Could not load your balance ahead.</p>}
+      {projection.data && <ProjectionCard baseCurrency={projection.data.baseCurrency} months={projection.data.months} />}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import type { BucketShare, Distribution, FinanceHealth, InsightsRepo, TopCategory } from '../data/insights-repo'
+import type { BucketShare, Distribution, FinanceHealth, InsightsRepo, ProjectionMonth, TopCategory } from '../data/insights-repo'
 import { InsightsPage } from './InsightsPage'
 
 const health = (over: Partial<FinanceHealth> = {}): FinanceHealth => ({
@@ -45,9 +45,19 @@ const distribution = (over: Partial<Distribution> = {}): Distribution => ({
   ...over,
 })
 
+const projMonth = (over: Partial<ProjectionMonth>): ProjectionMonth => ({
+  month: '2026-12-01', income: '0.00', outflow: '0.00', net: '0.00', balance: '1000.00', start_balance: '1000.00', unconverted: 0, ...over,
+})
+const projection = (): ProjectionMonth[] => [
+  projMonth({}),
+  projMonth({ month: '2027-01-01', income: '2000.00', outflow: '3040.00', net: '-1040.00', balance: '-40.00' }),
+  projMonth({ month: '2027-02-01', income: '2000.00', outflow: '810.00', net: '1190.00', balance: '1150.00' }),
+]
+
 const repoWith = (over: Partial<InsightsRepo> = {}): InsightsRepo => ({
   health: async () => health(),
   distribution: async () => distribution(),
+  projection: async () => ({ baseCurrency: 'USD', months: projection() }),
   ...over,
 })
 
@@ -95,7 +105,7 @@ describe('InsightsPage', () => {
         }),
     }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect(within(await screen.findByRole('region', { name: 'Net worth' })).getByRole('status')).toHaveTextContent(
       '1 account or debt has no exchange rate yet, so it is not in net worth.',
     )
     expect(screen.getByRole('region', { name: 'Savings rate' })).toHaveTextContent('This month no income yet')
@@ -136,5 +146,24 @@ describe('InsightsPage', () => {
     }))
     const where = await screen.findByRole('region', { name: 'Where it went' })
     expect(where).toHaveTextContent('No spending in the last 6 complete months yet.')
+  })
+
+  it('projects the balance month by month from recurring items and warns when it goes below zero', async () => {
+    renderPage(repoWith())
+    const ahead = await screen.findByRole('region', { name: 'Balance ahead' })
+    expect(ahead).toHaveTextContent('By the end of February 2027 $1,150.00, from $1,000.00 today, with your recurring items.')
+    expect(within(ahead).getByRole('status')).toHaveTextContent('Your balance goes below zero in January 2027.')
+    expect(within(ahead).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Rest of December 2026$1,000.00$0.00 in · $0.00 out',
+      'January 2027-$40.00$2,000.00 in · $3,040.00 out',
+      'February 2027$1,150.00$2,000.00 in · $810.00 out',
+    ])
+  })
+
+  it('points to Recurring when nothing repeats yet', async () => {
+    renderPage(repoWith({ projection: async () => ({ baseCurrency: 'USD', months: [projMonth({}), projMonth({ month: '2027-01-01' })] }) }))
+    const ahead = await screen.findByRole('region', { name: 'Balance ahead' })
+    expect(ahead).toHaveTextContent('No recurring items to project yet.')
+    expect(within(ahead).getByRole('link', { name: 'Add them in Recurring' })).toHaveAttribute('href', '/finances/recurring')
   })
 })
