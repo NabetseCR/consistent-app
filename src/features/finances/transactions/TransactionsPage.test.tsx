@@ -141,6 +141,22 @@ describe('TransactionsPage', () => {
     expect(within(form).getByLabelText('Trip')).toHaveValue('')
   })
 
+  it('clears the form as soon as the transaction is saved, without waiting for every screen to refresh', async () => {
+    const f = fakes()
+    // The debts reload never finishes: the next entry must not wait for it, or a
+    // late reset would wipe what was typed meanwhile.
+    let debtLoads = 0
+    const debtsLoad = f.repos.debts.load
+    f.repos.debts = { ...f.repos.debts, load: () => (++debtLoads === 1 ? debtsLoad() : new Promise(() => {})) }
+    const { form, stored } = await renderPage(f)
+    await userEvent.type(within(form).getByLabelText('Amount'), '30')
+    await userEvent.selectOptions(within(form).getByLabelText('Category'), 'Food')
+    await userEvent.click(within(form).getByRole('button', { name: 'Log' }))
+
+    expect(stored).toHaveLength(1)
+    await waitFor(() => expect(within(form).getByLabelText('Amount')).toHaveValue(''))
+  })
+
   it('logs without a trip by default', async () => {
     const { form, stored } = await renderPage()
     await userEvent.type(within(form).getByLabelText('Amount'), '5')

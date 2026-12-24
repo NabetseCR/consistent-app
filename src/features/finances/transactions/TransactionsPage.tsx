@@ -148,7 +148,9 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
             options={options}
             onSubmit={async (tx) => {
               await repo.add(bookId, tx)
-              await refresh()
+              // The form clears once the row is saved. Waiting for every screen to
+              // reload first would let a late reset wipe the next entry being typed.
+              void refresh()
             }}
           />
         </CardContent>
