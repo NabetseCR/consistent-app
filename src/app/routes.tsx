@@ -26,8 +26,10 @@ import { createStudyRepo } from '@/features/gospel/data/study-repo'
 import { JournalPage } from '@/features/gospel/journal/JournalPage'
 import { PlansPage } from '@/features/gospel/plans/PlansPage'
 import { StudyPage } from '@/features/gospel/study/StudyPage'
+import { BodyPage } from '@/features/health/body/BodyPage'
 import { CarePage } from '@/features/health/care/CarePage'
 import { createAppointmentsRepo } from '@/features/health/data/appointments-repo'
+import { createBodyRepo } from '@/features/health/data/body-repo'
 import { createDentalRepo } from '@/features/health/data/dental-repo'
 import { createExerciseRepo } from '@/features/health/data/exercise-repo'
 import { createHabitsRepo } from '@/features/health/data/habits-repo'
@@ -76,6 +78,7 @@ export const gospelScreens = [
 export const healthScreens = [
   { path: 'habits', label: 'Habits' },
   { path: 'exercise', label: 'Exercise' },
+  { path: 'body', label: 'Body' },
   { path: 'care', label: 'Care' },
   { path: 'dental', label: 'Dental' },
 ] as const
@@ -179,6 +182,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             { index: true, element: <Navigate to="habits" replace /> },
             { path: 'habits', element: <HabitsPage repo={createHabitsRepo(supabase, deviceTimezone())} /> },
             { path: 'exercise', element: <ExercisePage repo={createExerciseRepo(supabase)} /> },
+            { path: 'body', element: <BodyPage repo={createBodyRepo(supabase, deviceTimezone())} /> },
             { path: 'care', element: <CarePage medications={createMedicationsRepo(supabase)} appointments={createAppointmentsRepo(supabase)} /> },
             { path: 'dental', element: <DentalPage repo={createDentalRepo(supabase)} /> },
           ],
