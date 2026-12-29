@@ -19,5 +19,15 @@ export function parseDecimal(text: string): number | null {
   return Number.isNaN(n) ? null : n
 }
 
+/** How the 7-day average moved from the first to the last day given (oldest first), in words. */
+export function averageChange(points: { measured_on: string; week_avg: number }[]): { since: string; text: string } | null {
+  const first = points[0]
+  const last = points.at(-1)
+  if (!first || !last || first === last) return null
+  const change = Math.round((last.week_avg - first.week_avg) * 10) / 10
+  const text = change === 0 ? 'no change' : `${change < 0 ? 'down' : 'up'} ${Math.abs(change)} kg`
+  return { since: first.measured_on, text }
+}
+
 const dateOnly = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 export const formatDay = (iso: string) => dateOnly.format(new Date(`${iso}T00:00:00Z`))

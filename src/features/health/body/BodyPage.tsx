@@ -4,13 +4,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { addDays } from '@/lib/month'
 import type { BodyRepo, BodyStatus } from '../data/body-repo'
-import { activityLabels, bmiLabels, formatDay } from '../domain/body'
+import { activityLabels, averageChange, bmiLabels, formatDay } from '../domain/body'
+import { MeasurementList } from './MeasurementList'
 import { ProfileForm } from './ProfileForm'
+import { WeightChart } from './WeightChart'
 import { WeightForm } from './WeightForm'
 
 const DAYS = 90
 
-/** Container: latest weight and the profile BMI is computed from. */
+/** Container: latest weight, its trend over 90 days, and the profile BMI is computed from. */
 export function BodyPage({ repo, today = new Date().toLocaleDateString('en-CA') }: { repo: BodyRepo; today?: string }) {
   const queryClient = useQueryClient()
   const from = addDays(today, 1 - DAYS)
@@ -22,8 +24,9 @@ export function BodyPage({ repo, today = new Date().toLocaleDateString('en-CA') 
   if (data.isError) return <>{heading}<p role="alert">Could not load your body metrics.</p></>
   if (!data.data) return <>{heading}<p aria-busy="true">Loading body metrics…</p></>
 
-  const { status } = data.data
+  const { status, measurements } = data.data
   const { profile } = status
+  const change = averageChange(measurements)
   return (
     <div className="flex flex-col gap-4">
       {heading}
@@ -34,6 +37,18 @@ export function BodyPage({ repo, today = new Date().toLocaleDateString('en-CA') 
         <CardHeader><CardTitle>Log weight</CardTitle></CardHeader>
         <CardContent><WeightForm today={today} onLog={(m) => after(repo.log(m))} /></CardContent>
       </Card>
+      {measurements.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle>Last {DAYS} days</CardTitle></CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm">
+            {change
+              ? <p>Your average is {change.text === 'no change' ? 'the same as on' : `${change.text} since`} {formatDay(change.since)}.</p>
+              : <p className="text-muted-foreground">Log your weight on another day to see the line.</p>}
+            <WeightChart points={measurements} />
+            <MeasurementList points={measurements} onRemove={(id) => after(repo.remove(id))} />
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader><CardTitle>Your profile</CardTitle></CardHeader>
         <CardContent>
