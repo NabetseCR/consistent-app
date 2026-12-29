@@ -35,4 +35,6 @@ test('owner fills in the profile, logs two weights and sees the average and BMI'
   await page.reload()
   await expect(page.getByText('Weight', { exact: true }).locator('+ dd')).toHaveText('80 kg')
   await expect(page.getByText('BMI', { exact: true }).locator('+ dd')).toHaveText('24.7 · Normal weight')
+  await expect(page.getByRole('img', { name: /^Weight from/ })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Measurements' }).getByRole('listitem').first()).toContainText('80 kg')
 })
