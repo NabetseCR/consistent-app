@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { AccountsRepo } from '../data/accounts-repo'
+import type { BankMail, BankRepo } from '../data/bank-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
 import type { Debt, DebtsRepo } from '../data/debts-repo'
 import type { Goal, GoalsRepo } from '../data/goals-repo'
@@ -577,5 +578,37 @@ describe('TransactionsPage transfers', () => {
   it('shows no Transfers card without the repo', async () => {
     await renderPage()
     expect(screen.queryByRole('region', { name: 'Transfers' })).not.toBeInTheDocument()
+  })
+})
+
+describe('TransactionsPage: bank emails', () => {
+  it('logs a waiting email from a form filled with what the bank said', async () => {
+    const f = fakes()
+    const waiting: BankMail[] = [{
+      id: 'e1', received_at: '2026-12-05T15:00:00Z', sender: 'alerts@bank.test', subject: 'Aviso', status: 'read', kind: 'refund', amount: '20.00',
+      currency: 'USD', merchant: 'JUEGOS', occurred_on: '2026-12-05', account_id: null, category_id: 'c-salary', match_id: null, action_url: null,
+    }]
+    const logged: unknown[] = []
+    const bank = {
+      load: async () => structuredClone({ toSort: [], waiting }),
+      log: async (book: string, emailId: string, tx: unknown) => {
+        logged.push([book, emailId, tx])
+        waiting.pop()
+      },
+    } as unknown as BankRepo
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TransactionsPage {...f.repos} bank={bank} today="2026-12-13" />
+      </QueryClientProvider>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Log JUEGOS' }))
+    const form = screen.getByRole('form', { name: 'Log JUEGOS' })
+    expect(within(form).getByLabelText('Note')).toHaveValue('JUEGOS')
+    await userEvent.click(within(form).getByRole('button', { name: 'Record' }))
+    // Money back is income: it is never an expense.
+    expect(logged).toEqual([['book-1', 'e1', expect.objectContaining({
+      kind: 'income', amount: '20.00', currency: 'USD', occurred_on: '2026-12-05', category_id: 'c-salary', note: 'JUEGOS',
+    })]])
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'From your bank' })).not.toBeInTheDocument())
   })
 })

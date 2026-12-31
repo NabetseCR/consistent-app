@@ -25,7 +25,9 @@ test('owner logs a cleaning and sees the next one due 6 months later; only denta
 
   // SPEC #14, from the dental_status view after a reload.
   const today = new Date()
-  const due = new Date(Date.UTC(today.getFullYear(), today.getMonth() + 6, today.getDate()))
+  // Like Postgres: Dec 31 plus 6 months is Jun 30, not Jul 1 (day 0 is the month before's last day).
+  const lastDay = new Date(Date.UTC(today.getFullYear(), today.getMonth() + 7, 0)).getUTCDate()
+  const due = new Date(Date.UTC(today.getFullYear(), today.getMonth() + 6, Math.min(today.getDate(), lastDay)))
   const fmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
   await page.reload()
   await expect(page.getByText('Last cleaning').locator('+ dd')).toHaveText(fmt.format(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()))))

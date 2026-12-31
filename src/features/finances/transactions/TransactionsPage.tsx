@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { BankCard } from '../bank/BankCard'
 import type { AccountsRepo } from '../data/accounts-repo'
+import type { BankRepo } from '../data/bank-repo'
 import type { CatalogRepo } from '../data/catalog-repo'
 import type { DebtsRepo } from '../data/debts-repo'
 import type { GoalsRepo } from '../data/goals-repo'
@@ -31,11 +33,13 @@ type Props = {
   recurring?: RecurringRepo
   /** When given, the month's transfers between accounts show below the form. */
   transfers?: TransfersRepo
+  /** When given, what bank emails left to sort or check shows first. */
+  bank?: BankRepo
   today?: string
 }
 
 /** Container: month state, data loading and writes. Form and list are presentational. */
-export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts, trips, recurring, transfers, today = new Date().toLocaleDateString('en-CA') }: Props) {
+export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts, trips, recurring, transfers, bank, today = new Date().toLocaleDateString('en-CA') }: Props) {
   const queryClient = useQueryClient()
   const [month, setMonth] = useState(today.slice(0, 7))
   const ledger = useQuery({ queryKey: financeKeys.month(month), queryFn: () => repo.loadMonth(month) })
@@ -97,6 +101,31 @@ export function TransactionsPage({ repo, catalog, accounts, rates, goals, debts,
     <div className="flex flex-col gap-4">
       {heading}
       {ledger.data.summary && <SummaryCard summary={ledger.data.summary} base={base} />}
+      {bank && (
+        <BankCard
+          repo={bank}
+          categories={cat.data.categories}
+          onChanged={refresh}
+          renderForm={(m, close) => (
+            <TransactionForm
+              // Money back (a refund) is income. What the email did not say is left to fill in.
+              draft={{
+                kind: m.kind === 'income' || m.kind === 'refund' ? 'income' : 'expense', amount: m.amount ?? '', currency: m.currency ?? base,
+                occurred_on: m.occurred_on ?? today, category_id: m.category_id ?? '', account_id: m.account_id, debt_id: null, goal_id: null, note: m.merchant,
+              }}
+              label={`Log ${m.merchant ?? m.subject ?? 'bank email'}`}
+              today={today}
+              options={options}
+              onCancel={close}
+              onSubmit={async (tx) => {
+                await bank.log(bookId, m.id, tx)
+                close()
+                await refresh()
+              }}
+            />
+          )}
+        />
+      )}
       {recurring && due.data && (
         <DueCard
           due={due.data}

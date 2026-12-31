@@ -6,7 +6,7 @@ const TOTP_PERIOD_MS = 30_000
 const OWNERS = 4
 
 /** This worker's own owner, so workers never touch each other's user or data. */
-function ownerEmail(): string {
+export function ownerEmail(): string {
   const slot = test.info().parallelIndex
   if (slot >= OWNERS) throw new Error(`Only ${OWNERS} e2e owners are allowlisted in supabase/seed.sql; lower workers.`)
   return `e2e-owner-${slot}@test.local`

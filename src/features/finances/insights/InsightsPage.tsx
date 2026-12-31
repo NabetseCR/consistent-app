@@ -2,19 +2,42 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useId } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
+import type { BudgetRepo } from '../data/budget-repo'
+import type { CatalogRepo } from '../data/catalog-repo'
 import type { FinanceHealth, InsightsRepo } from '../data/insights-repo'
 import { financeKeys } from '../data/query-keys'
+import type { ReviewsRepo } from '../data/reviews-repo'
 import { formatMoney } from '../domain/money'
 import { DistributionCard } from './DistributionCard'
 import { ProjectionCard } from './ProjectionCard'
+import { buildPrompt } from './review'
+import { ReviewCard } from './ReviewCard'
 
-type Props = { repo: InsightsRepo }
+type Props = {
+  repo: InsightsRepo
+  /** When given, the smart analysis shows first. Its prompt also uses the month's budget. */
+  analysis?: { reviews: ReviewsRepo; budget: BudgetRepo; catalog: CatalogRepo }
+  today?: string
+}
 
 /** Container: loads the health numbers. Every figure is computed in SQL; this only words them. */
-export function InsightsPage({ repo }: Props) {
+export function InsightsPage({ repo, analysis, today = new Date().toLocaleDateString('en-CA') }: Props) {
   const health = useQuery({ queryKey: financeKeys.health, queryFn: () => repo.health() })
   const distribution = useQuery({ queryKey: financeKeys.distribution, queryFn: () => repo.distribution() })
   const projection = useQuery({ queryKey: financeKeys.projection, queryFn: () => repo.projection() })
+  const month = today.slice(0, 7)
+  const budget = useQuery({
+    queryKey: financeKeys.budget(month),
+    queryFn: () => analysis?.budget.loadMonth(month) ?? Promise.resolve(null),
+    enabled: !!analysis,
+  })
+  const catalog = useQuery({
+    queryKey: financeKeys.catalog,
+    queryFn: () => analysis?.catalog.load() ?? Promise.resolve(null),
+    enabled: !!analysis,
+  })
+  // A failed read must not become "no data" in the prompt, so copying waits for all of them.
+  const ready = distribution.data && projection.data && budget.data && catalog.data
   const heading = <h2 className="text-xl font-semibold">Insights</h2>
 
   if (health.isError) return <>{heading}<p role="alert">Could not load your insights.</p></>
@@ -23,6 +46,22 @@ export function InsightsPage({ repo }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {heading}
+      {analysis && (budget.isError || catalog.isError) && <p role="alert">Could not prepare the smart analysis.</p>}
+      {analysis && ready && (
+        <ReviewCard
+          repo={analysis.reviews}
+          prompt={(previous) =>
+            buildPrompt({
+              today,
+              health: health.data,
+              distribution: distribution.data,
+              projection: projection.data.months,
+              budget: budget.data!.rows.map((r) => ({ ...r, name: catalog.data!.categories.find((c) => c.id === r.category_id)?.name ?? 'Other' })),
+              previous,
+            })
+          }
+        />
+      )}
       <HealthCards health={health.data} />
       {distribution.isError && <p role="alert">Could not load where your money went.</p>}
       {distribution.data && <DistributionCard data={distribution.data} />}

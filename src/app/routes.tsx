@@ -2,6 +2,7 @@ import { Navigate, useParams, type RouteObject } from 'react-router'
 import type { AuthService } from '@/features/auth/auth-service'
 import { BudgetPage } from '@/features/finances/budget/BudgetPage'
 import { createAccountsRepo } from '@/features/finances/data/accounts-repo'
+import { createBankRepo } from '@/features/finances/data/bank-repo'
 import { createBudgetRepo } from '@/features/finances/data/budget-repo'
 import { createDebtsRepo } from '@/features/finances/data/debts-repo'
 import { createGoalsRepo } from '@/features/finances/data/goals-repo'
@@ -11,6 +12,7 @@ import { createTransactionsRepo } from '@/features/finances/data/transactions-re
 import { DebtsPage } from '@/features/finances/debts/DebtsPage'
 import { createInsightsRepo } from '@/features/finances/data/insights-repo'
 import { InsightsPage } from '@/features/finances/insights/InsightsPage'
+import { createReviewsRepo } from '@/features/finances/data/reviews-repo'
 import { createRecurringRepo } from '@/features/finances/data/recurring-repo'
 import { createTransfersRepo } from '@/features/finances/data/transfers-repo'
 import { RecurringPage } from '@/features/finances/recurring/RecurringPage'
@@ -46,6 +48,7 @@ import { TripsPage } from '@/features/trips/list/TripsPage'
 import { TripPage } from '@/features/trips/trip/TripPage'
 import { supabase } from '@/lib/supabase'
 import { AppLayout } from './AppLayout'
+import { BankHomeCard } from '@/features/dashboard/BankHomeCard'
 import { GospelCard } from '@/features/dashboard/GospelCard'
 import { MoneyCard } from '@/features/dashboard/MoneyCard'
 import { RecurringCard } from '@/features/dashboard/RecurringCard'
@@ -112,6 +115,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                 appointments={createAppointmentsRepo(supabase)}
                 habits={createHabitsRepo(supabase, deviceTimezone())}
               />
+              <BankHomeCard bank={createBankRepo(supabase)} />
               <RecurringCard recurring={createRecurringRepo(supabase)} />
               <MoneyCard budget={createBudgetRepo(supabase)} catalog={createCatalogRepo(supabase)} accounts={createAccountsRepo(supabase)} />
               <GospelCard study={createStudyRepo(supabase)} plans={createPlansRepo(supabase)} />
@@ -133,7 +137,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
               path: 'setup',
               element: (
                 <SetupPage repo={createCatalogRepo(supabase)}>
-                  <AccountsSection repo={createAccountsRepo(supabase)} rates={createRatesRepo(supabase)} />
+                  <AccountsSection repo={createAccountsRepo(supabase)} rates={createRatesRepo(supabase)} bank={createBankRepo(supabase)} />
                   <RatesSection repo={createRatesRepo(supabase)} />
                 </SetupPage>
               ),
@@ -151,6 +155,7 @@ export function appRoutes(authService: AuthService): RouteObject[] {
                   trips={tripOptions()}
                   recurring={createRecurringRepo(supabase)}
                   transfers={createTransfersRepo(supabase)}
+                  bank={createBankRepo(supabase)}
                 />
               ),
             },
@@ -172,7 +177,15 @@ export function appRoutes(authService: AuthService): RouteObject[] {
             },
             { path: 'goals', element: <GoalsPage repo={createGoalsRepo(supabase)} /> },
             { path: 'debts', element: <DebtsPage repo={createDebtsRepo(supabase)} /> },
-            { path: 'insights', element: <InsightsPage repo={createInsightsRepo(supabase)} /> },
+            {
+              path: 'insights',
+              element: (
+                <InsightsPage
+                  repo={createInsightsRepo(supabase)}
+                  analysis={{ reviews: createReviewsRepo(supabase), budget: createBudgetRepo(supabase), catalog: createCatalogRepo(supabase) }}
+                />
+              ),
+            },
           ],
         },
         {
