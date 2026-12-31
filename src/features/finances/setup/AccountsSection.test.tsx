@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Account, AccountBalance, AccountsRepo } from '../data/accounts-repo'
+import type { BankRepo } from '../data/bank-repo'
 import type { RatesRepo } from '../data/rates-repo'
 import { AccountsSection } from './AccountsSection'
 
@@ -161,5 +162,46 @@ describe('AccountsSection balances', () => {
     const region = await renderSection()
     await addAccount(region, 'Cash', 'USD', 'cash')
     expect(await within(row(region, 'Cash')).findByText(/Balance \$0\.00/)).toBeInTheDocument()
+  })
+})
+
+describe('AccountsSection: bank emails', () => {
+  async function renderWithBank(cards: { account_id: string; last4: string }[] = []) {
+    const saved: [string, string, string[]][] = []
+    const bank = {
+      cards: async () => structuredClone(cards),
+      setCards: async (_book: string, account: Account, codes: string[]) => {
+        saved.push([account.id, account.currency, codes])
+        cards.splice(0, cards.length, ...codes.map((last4) => ({ account_id: account.id, last4 })))
+      },
+    } as unknown as BankRepo
+    const account: Account = { id: 'a-1', name: 'BAC', currency: 'CRC', kind: 'checking', archived_at: null }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AccountsSection repo={fakeRepo([account]).repo} rates={ratesRepo()} bank={bank} />
+      </QueryClientProvider>,
+    )
+    return { saved, row: await screen.findByRole('listitem', { name: 'BAC' }) }
+  }
+
+  it('saves the digits and where SINPE Móvil arrives', async () => {
+    const { saved, row } = await renderWithBank()
+    await userEvent.click(within(row).getByRole('button', { name: 'Bank emails of BAC' }))
+    await userEvent.type(within(row).getByLabelText('Last 4 digits'), '1234, 5678 1234')
+    await userEvent.click(within(row).getByLabelText('Received SINPE Móvil arrives here'))
+    await userEvent.click(within(row).getByRole('button', { name: 'Save' }))
+    expect(saved).toEqual([['a-1', 'CRC', ['1234', '5678', 'sinpe']]])
+    expect(await within(row).findByText('Bank emails: ••1234, ••5678, SINPE Móvil')).toBeInTheDocument()
+  })
+
+  it('refuses anything but 4 digits, so a full number is never stored', async () => {
+    const { saved, row } = await renderWithBank([{ account_id: 'a-1', last4: '1234' }])
+    await userEvent.click(within(row).getByRole('button', { name: 'Bank emails of BAC' }))
+    const digits = within(row).getByLabelText('Last 4 digits')
+    expect(digits).toHaveValue('1234')
+    await userEvent.type(digits, '5')
+    await userEvent.click(within(row).getByRole('button', { name: 'Save' }))
+    expect(within(row).getByRole('alert')).toHaveTextContent('Enter only the last 4 digits, like 1234.')
+    expect(saved).toEqual([])
   })
 })

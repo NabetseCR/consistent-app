@@ -34,7 +34,7 @@ type Values = {
 const linkOf = (t: Transaction) => (t.debt_id ? `debt:${t.debt_id}` : t.goal_id ? `goal:${t.goal_id}` : '')
 
 /** What a new transaction starts from, such as a recurring item's due date. */
-export type Draft = Pick<NewTransaction, 'kind' | 'amount' | 'currency' | 'occurred_on' | 'category_id' | 'account_id' | 'debt_id' | 'goal_id'>
+export type Draft = Pick<NewTransaction, 'kind' | 'amount' | 'currency' | 'occurred_on' | 'category_id' | 'account_id' | 'debt_id' | 'goal_id'> & { note?: string | null }
 
 /**
  * Logs a new transaction, or edits `initial` in place (Save / Cancel).
@@ -62,7 +62,7 @@ export function TransactionForm({ options, today, onSubmit, initial, draft, labe
       ? {
           kind: draft.kind, amount: amountInput(draft.amount, locale), currency: draft.currency, occurred_on: draft.occurred_on,
           category_id: draft.category_id, account_id: draft.account_id ?? '',
-          link: draft.debt_id ? `debt:${draft.debt_id}` : draft.goal_id ? `goal:${draft.goal_id}` : '', trip_id: '', quote: '', note: '',
+          link: draft.debt_id ? `debt:${draft.debt_id}` : draft.goal_id ? `goal:${draft.goal_id}` : '', trip_id: '', quote: '', note: draft.note ?? '',
         }
       : { kind: 'expense', amount: '', currency: options.base, occurred_on: today, category_id: '', account_id: '', link: '', trip_id: '', quote: '', note: '' }
   const form = useForm<Values>({ defaultValues: defaults })
@@ -80,7 +80,7 @@ export function TransactionForm({ options, today, onSubmit, initial, draft, labe
   const kept = initial ?? draft
   const categories = options.categories.filter((c) => c.kind === v.kind && (!c.archived_at || c.id === kept?.category_id))
   const accounts = options.accounts.filter((a) => !a.archived_at || a.id === kept?.account_id)
-  const currencies = [...new Set([...currencyChoices(options.base, options.rates), ...(initial ? [initial.currency] : [])])]
+  const currencies = [...new Set([...currencyChoices(options.base, options.rates), ...(kept ? [kept.currency] : [])])]
   const { errors, isSubmitting } = form.formState
   const error = Object.values(errors)[0]?.message
 

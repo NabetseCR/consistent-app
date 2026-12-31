@@ -7,23 +7,33 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import type { Account, AccountBalance, AccountsRepo } from '../data/accounts-repo'
+import type { BankRepo } from '../data/bank-repo'
 import type { RatesRepo } from '../data/rates-repo'
 import { financeKeys } from '../data/query-keys'
 import { accountKindLabel, accountKinds, currencyChoices, supportedCurrencies } from '../domain/currencies'
 import { amountInput, formatMoney, parseAmount } from '../domain/money'
 import { amountErrors } from '../amount-errors'
+import { BankCodesForm, bankCodesText } from './BankCodesForm'
 import { NameForm } from './NameForm'
 
 const accountsKey = financeKeys.accounts
 const selectClass = 'border-input h-8 rounded-md border bg-transparent px-2 text-sm'
 
-export function AccountsSection({ repo, rates }: { repo: AccountsRepo; rates: RatesRepo }) {
+export function AccountsSection({ repo, rates, bank }: {
+  repo: AccountsRepo
+  rates: RatesRepo
+  /** When given, each account can say which bank emails belong to it. */
+  bank?: BankRepo
+}) {
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: accountsKey, queryFn: () => repo.load() })
   // Same key as the Exchange rates section: adding a rate there adds it here.
   const fx = useQuery({ queryKey: financeKeys.rates, queryFn: () => rates.load() })
   const currencies = fx.data ? currencyChoices(fx.data.baseCurrency, fx.data.rates) : [...supportedCurrencies]
   const balances = useQuery({ queryKey: financeKeys.balances, queryFn: () => repo.balances() })
+  const cards = useQuery({ queryKey: financeKeys.bankCards, queryFn: () => bank?.cards() ?? Promise.resolve([]), enabled: !!bank })
+  const codesOf = (id: string) => (cards.data ?? []).filter((c) => c.account_id === id).map((c) => c.last4)
+  const [coding, setCoding] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   // Invalidating accounts also refreshes balances, which sit under its key.
@@ -51,6 +61,13 @@ export function AccountsSection({ repo, rates }: { repo: AccountsRepo; rates: Ra
                         setOpening(null)
                         await refresh()
                       }} />
+                  ) : bank && coding === a.id ? (
+                    <BankCodesForm account={a} codes={codesOf(a.id)} onCancel={() => setCoding(null)}
+                      onSave={async (codes) => {
+                        await bank.setCards(query.data.bookId, a, codes)
+                        setCoding(null)
+                        await refresh()
+                      }} />
                   ) : renaming === a.id ? (
                     <NameForm label={`New name for ${a.name}`} submitLabel="Save" defaultValue={a.name} onCancel={() => setRenaming(null)}
                       onSubmit={async (name) => {
@@ -63,7 +80,13 @@ export function AccountsSection({ repo, rates }: { repo: AccountsRepo; rates: Ra
                       <span className={a.archived_at ? 'text-muted-foreground line-through' : ''}>{a.name}</span>
                       <span className="text-muted-foreground text-sm">{accountKindLabel(a.kind)} · {a.currency}</span>
                       {balanceOf(a.id) && <BalanceText account={a} balance={balanceOf(a.id)!.balance} />}
+                      {codesOf(a.id).length > 0 && (
+                        <span className="text-muted-foreground w-full text-xs">Bank emails: {bankCodesText(codesOf(a.id))}</span>
+                      )}
                       <span className="ml-auto flex flex-wrap gap-1">
+                        {bank && cards.data && !a.archived_at && (
+                          <Button size="sm" variant="ghost" aria-label={`Bank emails of ${a.name}`} onClick={() => setCoding(a.id)}>Bank emails</Button>
+                        )}
                         {balanceOf(a.id) && (
                           <Button size="sm" variant="ghost" aria-label={`Set balance of ${a.name}`} onClick={() => setOpening(a.id)}>Set balance</Button>
                         )}
